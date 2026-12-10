@@ -1,0 +1,12 @@
+:root {color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #212121; background: #f8f8f8;}
+* {box-sizing: border-box;}
+body {margin: 0;}
+main {max-width: 1020px; margin: 40px auto; padding: 0 25px;}
+h1 {font-size: 22px; font-weight: 600; margin: 0 0 8px;}
+header p, .hint {font-size: 13px; color: #757575;}
+header {margin-bottom: 24px;}
+#lesson_wrapper {position: relative; width: 100%; aspect-ratio: 940 / 550; background: #dce9f1; border: 9px solid white; border-radius: 12px; overflow: hidden;}
+#canvasNav, #keysTaker {position: absolute; inset: 0; width: 100%; height: 100%;}
+#keysTaker {opacity: 0; z-index: 0;}
+#canvasNav {z-index: 1;}
+#results {font-variant-numeric: tabular-nums; font-size: 14px;}

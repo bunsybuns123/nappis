@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Näppis AFK</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header class="navigation">
+      <h1>Näppis AFK</h1>
+      <span class="version">0.2.12</span>
+    </header>
+
+    <p id="site">Yhdistetään</p>
+
+    <section class="state" aria-label="Kirjoituksen tila">
+      <h3>ISTUNTO</h3>
+      <div class="group">
+        <div class="status-line row"><span class="row-label"><span id="dot" class="dot"></span>Tila</span><p id="status" role="status" aria-live="polite">Valmiina</p></div>
+        <div id="manual-counter" class="counter row"><span class="row-label">Kirjoitetut merkit</span><span><span id="sent">0</span><span class="total"> / <span id="total">0</span></span><span class="unit"> merkkiä</span></span></div>
+        <div id="automatic-panel" hidden>
+          <div class="counter row"><span class="row-label">Harjoitteluaika</span><span><span id="session-time">0:00</span><span class="total"> / 65:00</span></span></div>
+          <div class="stats">
+            <div class="row"><span>Näppäimiä</span><span id="auto-sent" class="value">0</span></div>
+            <div class="row"><span>Kierroksia</span><span id="rounds" class="value">0</span></div>
+            <div class="row"><span>Aktiivinen näppäin</span><span id="current-key" class="value"></span></div>
+          </div>
+        </div>
+        <div class="progress-row"><progress id="progress" max="1" value="0" aria-label="Harjoittelun eteneminen"></progress></div>
+      </div>
+      <div class="actions group" aria-label="Ajon ohjaimet">
+        <button id="start" class="primary" type="button" disabled>Aloita</button>
+        <button id="stop" class="stop" type="button" title="Pysäytä" aria-label="Pysäytä" disabled>Pysäytä</button>
+      </div>
+    </section>
+
+    <section class="form" aria-label="Kirjoitusasetukset">
+      <h3>OHJAIMET</h3>
+      <div id="manual-fields" class="group manual-group">
+        <label for="text">Harjoituksen teksti</label>
+        <textarea id="text" spellcheck="false" maxlength="50000" placeholder="Harjoituksen teksti"></textarea>
+        <div class="pick-row"><button id="pick-source" class="subtle" type="button">Teksti sivulta</button><button id="pick-target" class="subtle" type="button">Kirjoitusalue<span id="target-check" aria-hidden="true"></span></button></div>
+      </div>
+      <div class="group">
+        <div class="speed-label row"><label for="speed">Nopeus</label><output id="speed-value" for="speed">360 merkkiä/min</output></div>
+        <div class="slider-row"><input id="speed" type="range" min="120" max="1800" step="60" value="360"></div>
+        <div id="manual-next" class="next-row row"><label for="auto-next">Seuraava tehtävä</label><input id="auto-next" class="switch" type="checkbox" disabled></div>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+
+    </section>
+
+    <details id="settings">
+      <summary>Asetukset</summary>
+      <div class="settings-body group">
+        <div class="next-row row"><label for="manual-mode">Käsin syötetty teksti</label><input id="manual-mode" class="switch" type="checkbox"></div>
+        <button id="pick-next" class="subtle" type="button">Valitse seuraava painike</button>
+        <button id="diagnostics" class="subtle" type="button">Tallenna tarkistus</button>
+      </div>
+    </details>
+    <p class="shortcut">Pysäytä: Alt + Shift + X</p>
+  </main>
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

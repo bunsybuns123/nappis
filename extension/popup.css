@@ -1,0 +1,33 @@
+:root { font: 14px/1.45 system-ui, sans-serif; color: #172f32; background: #f5f7f5; accent-color: #086c62; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; width: 360px; }
+main { padding: 14px 18px; }
+.navigation, .row, .actions, .pick-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.navigation { border-bottom: 2px solid #24494a; }
+h1 { font-size: 21px; margin: 0 0 3px; }
+.version, #site, .shortcut { font-size: 12px; color: #45605f; }
+#site { margin: 4px 0 12px; overflow-wrap: anywhere; }
+h3 { font-size: 11px; letter-spacing: .12em; margin: 14px 0 3px; color: #405e5c; }
+.row { padding: 4px 0; }
+.status-line { border-bottom: 1px solid #cad6d2; }
+#status { margin: 0; text-align: right; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #6a7c7b; }
+.dot.active { background: #04765d; }
+.dot.failed, .error { color: #9c2926; }
+.dot.failed { background: #9c2926; }
+.dot.paused { background: #ac6804; }
+progress, input[type=range], textarea { width: 100%; }
+progress { height: 9px; }
+.stats, .counter, output { font-variant-numeric: tabular-nums; }
+button, textarea { font: inherit; }
+button { border: 1px solid #91a6a2; border-radius: 3px; background: white; color: #1d3836; padding: 6px 10px; cursor: pointer; }
+.actions { margin: 9px 0; }
+.actions button { flex: 1; font-weight: 650; }
+.primary { background: #096459; color: white; }
+button:disabled { opacity: .48; cursor: default; }
+textarea { min-height: 65px; resize: vertical; }
+details { border-top: 1px solid #bacbc5; padding-top: 8px; margin-top: 10px; }
+summary { cursor: pointer; font-weight: 600; }
+.settings-body button { margin-top: 5px; }
+:focus-visible { outline: 2px solid #005ead; outline-offset: 2px; }

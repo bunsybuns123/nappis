@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Näppis AFK",
+  "version": "0.2.12",
+  "description": "Näppäinpelin tunnistus, jatkuva automaattinen harjoittelu ja oppituntien vaihto.",
+  "minimum_chrome_version": "118",
+  "permissions": ["activeTab", "scripting", "storage", "debugger", "power"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Näppis AFK",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "commands": {
+    "stop": {
+      "suggested_key": {"default": "Alt+Shift+X"},
+      "description": "Pysäytä kirjoitus"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'"
+  }
+}
