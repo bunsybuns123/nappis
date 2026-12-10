@@ -7,54 +7,69 @@ const code = fs.readFileSync(new URL("../extension/content.js", import.meta.url)
 
 // Lightweight page API fixture. These test the content bridge's decisions,
 // not Chrome's rendering, isTrusted behavior or the real Näppistaituri page.
-function page({withDemo = true, passwordInForm = false, passwordInTarget = false} = {}) {
+function page({withSelection = true, passwordInForm = false, passwordInTarget = false} = {}) {
   let listener;
   const document = {activeElement: null};
-  const root = {dataset: {naExerciseId: "1", naComplete: "false"}};
+  const handlers = {};
+  class Element {}
   const source = {tagName: "P", innerText: "ä\u00a0Ö\r\n1"};
   const target = {
     tagName: "TEXTAREA", disabled: false, readOnly: false, isContentEditable: false,
-    closest: () => passwordInForm ? {querySelector: () => ({})} : null,
+    closest: selector => selector === "form" && passwordInForm ? {querySelector: () => ({})} : null,
     querySelector: () => passwordInTarget ? {} : null,
     getClientRects: () => [{}], hasAttribute: () => false,
     focus: () => {document.activeElement = target;},
     getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}
   };
-  const next = {disabled: true};
-  const mapping = {'[data-na-demo="1"]': withDemo ? root : null, "[data-na-text]": source, "[data-na-input]": target, "[data-na-next]": next};
+  Object.assign(document, {
+    createElement: () => ({dataset: {}, style: {}, remove() {}}),
+    documentElement: {append() {}},
+    addEventListener: (name, fn) => {handlers[name] = fn;},
+    removeEventListener: name => {delete handlers[name];}
+  });
+  for (const [id, element] of Object.entries({source, target})) {
+    Object.setPrototypeOf(element, Element.prototype);
+    element.id = id;
+    element.closest ??= () => null;
+    element.getBoundingClientRect = () => ({});
+  }
+  const mapping = {"#target": target, "#source": source};
   document.querySelector = (selector) => mapping[selector] ?? null;
   document.querySelectorAll = (selector) => selector === "canvas" ? [] : selector === "iframe" ? [] : [];
   const context = vm.createContext({
-    document,
-    chrome: {runtime: {id: "self", onMessage: {addListener: (callback) => {listener = callback;}}}},
+    document, Element,
+    chrome: {runtime: {id: "self", sendMessage: async () => {}, onMessage: {addListener: (callback) => {listener = callback;}}}},
     getComputedStyle: () => ({visibility: "visible", display: "block"}),
     location: {hostname: "koulu.nappistaituri.fi"},
     window: {}, CSS: {escape: (value) => value}
   });
   vm.runInContext(code, context);
-  return {root, source, target, document, context, request(action, extra = {}, id = "self") {
+  const result = {source, target, document, context, request(action, extra = {}, id = "self") {
     let response;
     listener({channel: "nappis", action, ...extra}, {id}, (value) => {response = JSON.parse(JSON.stringify(value));});
     return response;
   }};
+  if (withSelection) {
+    for (const [kind, element] of Object.entries({source, target})) {
+      result.request("pick", {kind});
+      handlers.click({target: element, preventDefault() {}, stopImmediatePropagation() {}});
+    }
+  }
+  return result;
 }
 
-test("fixture adapter reads exact spaces, newlines and task signatures", () => {
+test("selected exercise reads exact spaces, newlines and task signatures", () => {
   const p = page();
   const first = p.request("inspect").data;
   assert.equal(first.text, "ä Ö\n1");
   assert.equal(first.targetReady, true);
-  assert.equal(first.complete, false);
-  p.root.dataset.naExerciseId = "2";
+  p.source.innerText = "next";
   assert.notEqual(p.request("inspect").data.signature, first.signature);
-  p.root.dataset.naComplete = "true";
-  assert.equal(p.request("inspect").data.complete, true);
 });
 
-test("does not pretend unknown website DOM matches the demo adapter", () => {
-  const p = page({withDemo: false});
+test("requires a selected writing target", () => {
+  const p = page({withSelection: false});
   const result = p.request("inspect").data;
-  assert.equal(result.demo, false);
   assert.equal(result.text, "");
   assert.equal(result.targetReady, false);
   assert.equal(p.request("focus").ok, false);

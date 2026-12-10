@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Näppis AFK",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "description": "Näppäinpelin tunnistus, jatkuva automaattinen harjoittelu ja oppituntien vaihto.",
   "minimum_chrome_version": "118",
   "permissions": ["activeTab", "scripting", "storage", "debugger", "power"],

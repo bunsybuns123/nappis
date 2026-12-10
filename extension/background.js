@@ -106,7 +106,6 @@ const runner = new Runner({
   },
   async next(tabId, frameId, signal) {
     const before = await pageMessage(tabId, "inspect", frameId);
-    if (before.complete) return null;
     let point = null;
     for (let i = 0; i < 50 && !point; i++) {
       await sleep(200, signal);
@@ -253,7 +252,7 @@ async function inspectTab(tabId) {
     !!inspections.find((frame) => frame?.foreignFrames > 0);
   let automatic = null;
   try {gameScope(tab.url); automatic = await main(tabId, readGame);} catch {}
-  return {supported: true, hostname: new URL(tab.url).hostname || "Testisivu", ...chosen, blockedFrame,
+  return {supported: true, hostname: new URL(tab.url).hostname, ...chosen, blockedFrame,
     automatic: automatic?.detected && automatic.state !== "unavailable" ? automatic : null};
 }
 

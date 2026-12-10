@@ -15,8 +15,8 @@ function walk(relative) {
     if (entry.isDirectory()) walk(filename); else files.push(filename);
   }
 }
-for (const name of ["ASENNUS.txt", "README.md", "TESTAUS.txt", "package.json"]) files.push(name);
-for (const directory of ["extension", "demo", "scripts", "tests"]) walk(directory);
+files.push("README.md");
+walk("extension");
 
 const table = Array.from({length: 256}, (_, i) => {
   let value = i;

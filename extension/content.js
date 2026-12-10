@@ -7,15 +7,14 @@
   let cancelPicker = null;
   let previousTabIndex = null;
   const normalize = (value) => String(value ?? "").replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").normalize("NFC");
-  const demo = () => document.querySelector('[data-na-demo="1"]');
   const query = (selector) => {
     try {return selector ? document.querySelector(selector) : null;} catch {return null;}
   };
   const visible = (element) => !!element && element.getClientRects().length > 0 &&
     getComputedStyle(element).visibility !== "hidden" && getComputedStyle(element).display !== "none";
-  const targetElement = () => query(selected.target) || (demo() ? query("[data-na-input]") : null);
-  const sourceElement = () => query(selected.source) || (demo() ? query("[data-na-text]") : null);
-  const nextElement = () => query(selected.next) || (demo() ? query("[data-na-next]") : null);
+  const targetElement = () => query(selected.target);
+  const sourceElement = () => query(selected.source);
+  const nextElement = () => query(selected.next);
 
   function editableSafe(element) {
     if (!element || ["HTML", "BODY"].includes(element.tagName)) return false;
@@ -34,7 +33,7 @@
   }
 
   function signature() {
-    return `${demo()?.dataset.naExerciseId ?? ""}:${textFrom(sourceElement())}`;
+    return `:${textFrom(sourceElement())}`;
   }
 
   function inspect() {
@@ -44,10 +43,8 @@
       text: textFrom(source),
       targetReady: editableSafe(target),
       sourceReady: !!source,
-      nextReady: !!(selected.next || demo()),
+      nextReady: !!nextElement(),
       canvas: document.querySelectorAll("canvas").length > 0 && !source,
-      demo: !!demo(),
-      complete: demo()?.dataset.naComplete === "true",
       documentId,
       foreignFrames: Array.from(document.querySelectorAll("iframe")).filter((frame) => {
         try {return new URL(frame.src, location.href).origin !== location.origin;} catch {return false;}
@@ -187,7 +184,6 @@
       sourceSelected: !!selected.source,
       targetSelected: !!selected.target,
       nextSelected: !!selected.next,
-      demo: !!demo()
     };
   }
 

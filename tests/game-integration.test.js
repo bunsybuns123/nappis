@@ -5,7 +5,7 @@ import vm from "node:vm";
 import {gameFixture} from "./fixtures/game-fixture.js";
 import {AutoRunner} from "../extension/lib/auto-runner.js";
 
-test("the packaged game, detector and runner complete and repeat real scene transitions", async () => {
+test("the game fixture, detector and runner complete and repeat real scene transitions", async () => {
   const f = gameFixture();
   let now = 0, lastTimer = 0, timer;
   const ctx = {font: "", measureText: (s) => ({width: s.length * 25}),
@@ -16,7 +16,7 @@ test("the packaged game, detector and runner complete and repeat real scene tran
   f.input.addEventListener = (name, fn) => {listeners.input[name] = fn;};
   f.view.document.elements["#results"] = {textContent: ""};
   Object.assign(f.context, {performance: {now: () => now}, setInterval: (fn) => {timer = fn;}});
-  const demo = fs.readFileSync(new URL("../demo/game.js", import.meta.url), "utf8");
+  const demo = fs.readFileSync(new URL("./fixtures/game-scene.js", import.meta.url), "utf8");
   vm.runInContext(demo, f.context);
   let clicks = 0;
   const io = {

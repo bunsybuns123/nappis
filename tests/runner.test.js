@@ -179,10 +179,10 @@ test("cannot restart until the preceding detach has finished", async () => {
 });
 
 test("hostname checks reject lookalikes and unrelated pages", () => {
-  for (const url of ["https://koulu.nappistaituri.fi/study", "https://nappistaituri.fi/", "http://localhost:8765/demo/index.html", "file:///C:/nappis-afk/demo/index.html"]) {
+  for (const url of ["https://koulu.nappistaituri.fi/study", "https://nappistaituri.fi/"]) {
     assert.equal(allowedPage(url), true, url);
   }
-  for (const url of ["https://nappistaituri.fi.evil.example/", "https://evilnappistaituri.fi/", "http://koulu.nappistaituri.fi/", "https://example.com/", "chrome://extensions", "file:///C:/other/index.html", "nonsense"]) {
+  for (const url of ["http://localhost:8765/demo/index.html", "https://127.0.0.1/", "https://[::1]/", "file:///C:/nappis-afk/demo/index.html", "https://nappistaituri.fi:444/", "https://nappistaituri.fi.evil.example/", "https://evilnappistaituri.fi/", "http://koulu.nappistaituri.fi/", "https://example.com/", "chrome://extensions", "file:///C:/other/index.html", "nonsense"]) {
     assert.equal(allowedPage(url), false, url);
   }
   assert.deepEqual(publicStatus({state: "running", text: "private", sent: 2}), {state: "running", sent: 2});
