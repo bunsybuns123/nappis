@@ -35,7 +35,7 @@ let offset = 0;
 const dosDate = (2026 - 1980) << 9 | 10 << 5 | 8;
 for (const filename of files) {
   const data = fs.readFileSync(path.join(root, filename));
-  const name = Buffer.from(`nappis-afk/${filename}`, "utf8");
+  const name = Buffer.from(`nappis/${filename}`, "utf8");
   const compressed = deflateRawSync(data, {level: 9});
   const crc = crc32(data);
   const local = Buffer.alloc(30);
@@ -71,7 +71,7 @@ end.writeUInt16LE(files.length, 8);
 end.writeUInt16LE(files.length, 10);
 end.writeUInt32LE(directorySize, 12);
 end.writeUInt32LE(offset, 16);
-const output = path.join(root, "dist", `nappis-afk-${version}.zip`);
+const output = path.join(root, "dist", `nappis-${version}.zip`);
 fs.mkdirSync(path.dirname(output), {recursive: true});
 const temporary = `${output}.tmp`;
 fs.writeFileSync(temporary, Buffer.concat([...parts, ...central, end]));
