@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {AutoRunner} from "../extension/lib/auto-runner.js";
 
-function fixture({instruction=false,rounds=1,loading=false,stopSpace=false,changeAfterSpace=false,leaveOnGuard=false,ambiguous=false,pauseOnGuard=false}={}) {
+function fixture({instruction=false,blankBoard=false,ignoreFirstSpace=false,rounds=1,loading=false,stopSpace=false,changeAfterSpace=false,leaveOnGuard=false,ambiguous=false,pauseOnGuard=false}={}) {
   let now=0,round=0,index=0,started=false,phase=instruction?"instruction":"playing",focused=true;
   let loadInserted=false,left=false,paused=false;
   const inputs=[],events=[],starts=[],statuses=[];
   const page=()=>({detected:true,ready:phase!=="loading",focused,documentToken:"doc",errors:"0",menu:[],
-    state:phase==="playing"&&ambiguous&&!started?"ambiguous":phase,
+    state:phase==="playing"&&blankBoard&&!started?"round-ready":phase==="playing"&&ambiguous&&!started?"ambiguous":phase,
+    timerToken:blankBoard?"1min":undefined,
     complete:phase==="complete",exerciseComplete:phase==="result",
-    cue:phase==="playing"&&!(ambiguous&&!started)?{key:changeAfterSpace&&started?"s":"f",token:`doc:${round}:${index}`} : null,
+    cue:phase==="playing"&&!((ambiguous||blankBoard)&&!started)?{key:changeAfterSpace&&started?"s":"f",token:`doc:${round}:${index}`} : null,
     button:phase==="instruction"?{kind:"next",key:" ",token:"intro"}:
       phase==="result"?{kind:"next",token:`next:${round}`,point:{x:100,y:100}}:null});
   let runner;
@@ -32,13 +33,14 @@ function fixture({instruction=false,rounds=1,loading=false,stopSpace=false,chang
       if(event.text===" "){
         assert.equal(started,false,"start Space must never repeat within a round");
         assert.equal(phase,"playing","fallback must not press Space in a different screen");
-        starts.push(now);started=true;if(stopSpace)runner.current.controller.abort();
+        starts.push(now);if(ignoreFirstSpace&&starts.length===1)return;started=true;if(stopSpace)runner.current.controller.abort();
       } else {
         assert.equal(started,true,"letters must wait for start Space");
         assert.equal(event.text,changeAfterSpace?"s":"f");
         if(++index===2)phase=round+1<rounds?"result":"complete";
       }
     },
+    retryStart:async()=>{assert.equal(phase,"playing");assert.equal(started,false);starts.push(now);started=true;inputs.push(" ");},
     click:async(tab,action)=>{
       if(phase==="instruction") {assert.equal(action.key," ");inputs.push(" ");starts.push(now);started=true;phase="playing";}
       else {round++;index=0;started=false;phase="playing";}
@@ -114,6 +116,7 @@ test("an instruction whose nonessential token keeps changing still sends Space",
     snapshot:async()=>({detected:true,ready:true,focused:true,documentToken:"doc",state:phase,complete:phase==="complete",menu:[],
       cue:phase==="playing"?{key:"f",token:"f"}:null,
       button:phase==="instruction"?{kind:"next",key:" ",token:`intro:${++reads}`} : null}),
+    retryStart:async()=>{assert.equal(phase,"playing");assert.equal(started,false);starts.push(now);started=true;inputs.push(" ");},
     click:async(tab,action)=>{assert.equal(action.key," ");presses.push({key:" ",at:now});phase="playing";return true;},
     key:async(tab,event)=>{if(event.type==="char"){presses.push({key:event.text,at:now});phase="complete";}}});
   runner.start(config);await runner.current.done;
@@ -128,9 +131,26 @@ test("an ignored instruction Space retries after 1.5 seconds without stopping th
     sleep:async(ms,signal)=>{now+=ms;if(signal.aborted)throw new DOMException("Stopped","AbortError");},
     snapshot:async()=>({detected:true,ready:true,focused:true,documentToken:"doc",state:phase,complete:phase==="complete",menu:[],
       cue:phase==="playing"?{key:"f",token:"f"}:null,button:phase==="instruction"?{kind:"next",key:" ",token:"intro"}:null}),
+    retryStart:async()=>{assert.equal(phase,"playing");assert.equal(started,false);starts.push(now);started=true;inputs.push(" ");},
     click:async(tab,action)=>{assert.equal(action.key," ");assert.equal(action.documentToken,"doc");spaces.push(now);if(spaces.length===2)phase="playing";return true;},
     key:async(tab,event)=>{if(event.type==="char"){assert.equal(event.text,"f");phase="complete";}}});
   runner.start(config);await runner.current.done;
   assert.equal(runner.status.state,"done",runner.status.message);assert.equal(spaces.length,2);
   assert.ok(spaces[1]-spaces[0]>1500&&spaces[1]-spaces[0]<=1700);
+});
+
+test("two successive blank falling lanes restart once and accept their first letters", async()=>{
+  const f=fixture({rounds:3,blankBoard:true});
+  f.runner.start({...config,targetMs:1});
+  await f.runner.current.done;
+  assert.equal(f.runner.status.state,"done");
+  assert.deepEqual(f.inputs,[" ","f","f"," ","f","f"," ","f","f"]);
+});
+
+test("an ignored start on an unchanged blank board gets one confirmed retry",async()=>{
+  const f=fixture({blankBoard:true,ignoreFirstSpace:true});
+  f.runner.start(config);await f.runner.current.done;
+  assert.equal(f.runner.status.state,"done");
+  assert.deepEqual(f.inputs,[" "," ","f","f"]);
+  assert.ok(f.starts[1]-f.starts[0]>=6000);
 });

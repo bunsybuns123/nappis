@@ -479,3 +479,34 @@ test("the horizontal game types U/U/M/U once each with a pooled target and botto
   assert.equal(runner.status.state,"done",runner.status.message);
   assert.deepEqual(inputs,[" ","u","u","m","u"]);
 });
+
+test("a falling-key board with empty lanes is distinguishable from a loading canvas", () => {
+  const f = gameFixture();
+  let showBoard = false;
+  const patches = [
+    [838, 178, 20, 20, [245,150,30]],
+    [838, 282, 20, 22, [245,55,55]],
+    [884, 12, 42, 38, [174,75,72]],
+    [879, 87, 48, 49, [30,130,165]]
+  ];
+  f.gameCanvas.getContext = () => ({getImageData(x,y,width,height) {
+    const data = new Uint8ClampedArray(width * height * 4);
+    if (showBoard) for (const [left,top,w,h,color] of patches) {
+      for (let py=Math.max(y,top); py<Math.min(y+height,top+h); py++) {
+        for (let px=Math.max(x,left); px<Math.min(x+width,left+w); px++) {
+          data.set([...color,255], ((py-y)*width+px-x)*4);
+        }
+      }
+    }
+    return {data,width,height};
+  }});
+  assert.equal(f.read({course}).state, "waiting");
+  showBoard = true;
+  assert.equal(f.read({course}).state, "round-ready");
+});
+
+test("left guide keys do not compete with the highlighted horizontal arrow",()=>{
+  const f=gameFixture({nodes:[highTarget("R"),bubble("F",110,185,59),
+    bubble("G",208,185,58),bubble("T",176,93,54),...bottomCounters()]});
+  assert.equal(f.read().cue?.key,"r");
+});

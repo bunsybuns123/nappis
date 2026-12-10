@@ -77,14 +77,21 @@ export class AutoRunner extends Runner {
       if (run.activeMs - (this.status.activeMs ?? 0) >= 1000) this.publish({activeMs: Math.floor(run.activeMs)});
     };
     const sameAction = (page, action) => page.button?.token === action.token || page.menu?.some((item) => item.token === action.token && !item.completed);
-    const armStart = () => {run.startSpacePending=!!run.config.startSpace; run.startSpaceSince=null;};
+    const armStart = () => {
+      run.startSpacePending=!!run.config.startSpace;
+      run.startSpaceSince=null;
+      run.blankBoardSeen=false;
+      run.blankRecoveryAllowed=true;
+      run.startConfirmation=null;
+    };
     const gameplay = page => page.detected && page.ready && page.documentToken && !page.button && !page.menu?.length &&
-      (page.state === "playing" && page.cue || page.state === "ambiguous");
+      (page.state === "playing" && page.cue || page.state === "ambiguous" || page.state === "round-ready");
     const commitAction = () => {
       if (run.pendingAction?.kind === "menu") run.visited.add(run.pendingAction.token);
       if (run.pendingAction?.kind === "level") run.levels.set(run.pendingAction.exerciseToken, run.pendingAction.number);
       if (run.pendingAction?.sourceState === "instruction" && run.pendingAction.key === " ") {
-        // A recognized start prompt already supplied the start Space.
+        // A prompt supplies its own Space. Arm a fallback only for a later blank board.
+        armStart();
         run.startSpacePending=false; run.startSpaceSince=null;
       } else if (["level","menu","start","replay","next"].includes(run.pendingAction?.kind) || run.pendingAction?.key === " ") armStart();
       run.pendingAction = null;
@@ -213,12 +220,42 @@ export class AutoRunner extends Runner {
           }
           if (run.pendingAction) {show("waiting", "Odottaa tehtävän avautumista"); await this.io.sleep(120, signal); continue;}
         }
+        if (page.state === "round-ready" && run.blankRecoveryAllowed && run.config.startSpace) {
+          run.blankBoardSeen=true;
+          run.startSpacePending=true;
+        }
+        if (page.cue && run.blankBoardSeen) {
+          run.startSpacePending=false;
+          run.blankBoardSeen=false;
+        }
+        if (page.cue) {
+          run.blankRecoveryAllowed=false;
+          run.startConfirmation=null;
+        }
+        const confirmation=run.startConfirmation;
+        if (confirmation && page.state==="round-ready" && page.timerToken &&
+            page.documentToken===confirmation.documentToken) {
+          if (page.timerToken!==confirmation.timerToken) {
+            confirmation.timerToken=page.timerToken;
+            confirmation.since=this.io.now();
+          } else if (this.io.now()-confirmation.since>=6000) {
+            await this.io.prepare(run.config.tabId,0); live();
+            await this.io.guard(run.config.tabId,0); live();
+            const check=await this.io.snapshot(run.config.tabId,run.config); live();
+            if (!run.paused && check.focused && check.state==="round-ready" &&
+                check.documentToken===page.documentToken && check.timerToken===page.timerToken) {
+              await this.io.retryStart(run.config.tabId,signal); live();
+              run.startConfirmation=null;
+            }
+            continue;
+          }
+        }
         if (run.startSpacePending) {
           if (!gameplay(page)) run.startSpaceSince=null;
           else {
             if (run.startSpaceSince === null) run.startSpaceSince=this.io.now();
             show("waiting", "Aloitetaan kierros välilyönnillä", {currentKey:null});
-            if (this.io.now()-run.startSpaceSince < 1200) {await this.io.sleep(80,signal);continue;}
+            if (this.io.now()-run.startSpaceSince < 1200) {await this.io.sleep(page.state === "round-ready" ? 300 : 80,signal);continue;}
             await waitForResume();
             await this.io.prepare(run.config.tabId,0); live();
             await this.io.guard(run.config.tabId,0); live();
@@ -227,8 +264,12 @@ export class AutoRunner extends Runner {
             if (run.paused) continue;
             if (!gameplay(fresh) || fresh.documentToken!==page.documentToken) {run.startSpaceSince=null;continue;}
             if (!fresh.focused) {run.awaitingFocus=true;await this.io.sleep(80,signal);continue;}
+            if (run.blankBoardSeen && fresh.cue) continue;
+            run.blankRecoveryAllowed=false;
+            run.blankBoardSeen=false;
             run.startSpacePending=false; run.startSpaceSince=null;
             await this.sendCharacter(run.config.tabId," "); live();
+            run.startConfirmation={documentToken:fresh.documentToken,timerToken:fresh.timerToken,since:this.io.now()};
             run.awaitingFocus=false; run.lastActivity=this.io.now(); run.previousActive=false;
             await this.io.sleep(400,signal);
             // The start key can reveal a different letter. Read it next loop.
@@ -354,6 +395,10 @@ export class AutoRunner extends Runner {
               run.lastActivity = this.io.now();
             }
             run.awaitingFocus = true;
+          } else if (page.state === "round-ready") {
+            show("waiting", this.io.now()-run.lastActivity > 6000 ? "Kierros ei edennyt käynnistyksen jälkeen" : "Odottaa seuraavaa näppäintä", {currentKey:null});
+            await this.io.sleep(300,signal);
+            continue;
           } else {run.actionCandidate = null; show("waiting", page.state === "loading" ? "Peli latautuu" : page.state === "ambiguous" ? "Odottaa selvää näppäintä" : "Odottaa peliä");}
         }
         await this.io.sleep(80, signal);

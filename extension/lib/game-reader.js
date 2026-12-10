@@ -529,7 +529,9 @@ export function readGame(options = {}) {
     // Red keycaps also have high R and low B. Require the yellow/orange hue
     // of the star, otherwise a star on I/E merges with the entire red cap
     // into a rectangle and is rejected by the star-shape matcher.
-    const gold=(r,g,b)=>r>185 && g>85 && g>r*.52 && r>g*1.05 && b<190;
+    // The illustrated hands overlap some caps. Their warm shading must stay
+    // outside the star component even where the illustration touches its rim.
+    const gold=(r,g,b)=>r>185 && g>85 && g>r*.52 && r>g*1.05 && b<190 && g-b>60;
     // The shaded asset loses its darkest orange facets in the hue mask.
     // Keep the filled silhouette too, for solid stars and brighter rendering.
     const masks=[
@@ -555,14 +557,34 @@ export function readGame(options = {}) {
   const starCues=keyboardStars();
   if(starCues) return {...result,state:"playing",layout:"keyboard-stars",cues:starCues,cue:starCues[0]??null,
     errors:counterAt(.35,.43,.17,.31),progress:counterAt(.53,.63,.17,.31)};
+  // The timer and close control stay fixed across the vertical and horizontal
+  // boards. The score and error badges move together when the keyboard moves.
+  const orange = (r,g,b) => r>210 && g>80 && g<205 && b<85;
+  const red = (r,g,b) => r>185 && g<110 && b<110;
+  const patch = (rect,match,min) => (colourFraction(rect,match) ?? 0)>min;
+  const idleFallingBoard = () => motorProfile &&
+    patch([884,12,42,38],(r,g,b)=>r>100 && r>g*1.35 && r>b*1.3,.14) &&
+    patch([879,87,48,49],(r,g,b)=>b>90 && g>65 && b>r+55 && g>r+35,.08) &&
+    ((patch([838,178,20,20],orange,.12) && patch([838,282,20,22],red,.12)) ||
+     (patch([320,495,44,32],orange,.12) && patch([485,495,36,29],red,.08)));
+  const readyBoard = () => ({...result, state:"round-ready", timerToken:fingerprint([884,95,40,33])});
+  if (!stage && idleFallingBoard()) return readyBoard();
   if (!stage) return {...result, state: "loading", reason: "CreateJS-pelin piirtonäkymää ei vielä löydy."};
   const bottomProgress=counterAt(.385,.475,.86,.98),bottomErrors=counterAt(.565,.64,.86,.98);
   const bottomHUD=motorProfile && (!!bottomProgress && !!bottomErrors ||
     (colourFraction([312,475,62,68],(r,g,b)=>r>180&&g>65&&g<220&&b<110)??0)>.08 &&
     (colourFraction([480,490,40,40],(r,g,b)=>r>160&&r>g*1.5&&r>b*1.3)??0)>.025);
   result.layout=bottomHUD?"horizontal-arrows":"vertical-arrows";
+  const hasGuideKey = (key,x,y) => texts.some(({label,node}) => {
+    if (label.toUpperCase() !== key) return false;
+    const b=textBounds(node);
+    return b && Math.abs((b.x+b.width/2)/canvas.width-x)<.035 &&
+      Math.abs((b.y+b.height/2)/canvas.height-y)<.065;
+  });
+  const leftGuide = bottomHUD && hasGuideKey("F",.12,.34) &&
+    (hasGuideKey("G",.22,.34) || hasGuideKey("T",.19,.17));
   const inPlayfield = (r) => r && r.width > 2 && r.height > 3 && r.width < canvas.width * 0.16 &&
-    r.height < canvas.height * 0.22 && r.x > canvas.width * 0.015 && r.x + r.width < canvas.width * (bottomHUD ? .62 : .855) &&
+    r.height < canvas.height * 0.22 && r.x > canvas.width * (leftGuide ? .27 : .015) && r.x + r.width < canvas.width * (bottomHUD ? .62 : .855) &&
     r.y > canvas.height * (bottomHUD ? .055 : .12) && r.y + r.height < canvas.height * 0.70;
   const cues = [];
   const under = (node, parent) => {
@@ -674,7 +696,7 @@ export function readGame(options = {}) {
   const certain = first && (!bottomHUD || first.explicit || first.halo>=canvas.width*.08) && (first.explicit && !second?.explicit || cues.length === 1 ||
     first.halo && !second?.halo ||
     first.diameter > (second?.diameter ?? 0) * 1.28);
-  result.progress = bottomHUD?bottomProgress:counterAt(.87,1,.34,.48);
+  result.progress = bottomHUD ? bottomProgress || fingerprint([385,478,54,55]) : counterAt(.87,1,.34,.48);
   result.errors = bottomHUD?bottomErrors:counterAt(.87,1,.55,.67);
   if (certain) {
     result.cue = {key: first.key, token: `${result.documentToken}:${first.group.id ?? first.node.id}:${first.key}:${result.progress}`,
@@ -730,6 +752,7 @@ export function readGame(options = {}) {
     result.button = {kind: "lessons", token: `${result.documentToken}:lessons`, label: "Oppitunnit",
       href: `${host.location.origin}/studying`, navigate: true};
   }
+  if (!result.complete && !result.button && !result.menu.length && idleFallingBoard()) return readyBoard();
   return {...result, state: result.complete ? "complete" : result.button ? "action" : result.menu.length ? "menu" : "waiting"};
 }
 

@@ -278,3 +278,8 @@ test("an unlabeled green arrow instruction advances before the next keyboard sta
     key:async(tab,e)=>{if(e.type==="char"){assert.equal(e.text,"r");inputs.push(e.text);phase="complete";}}});
   await finish({runner},{startSpace:false});assert.deepEqual(inputs,[" ","r"]);
 });
+
+test("the comma star stays separate from the illustrated hand",()=>{
+  const game=pixelGame([[600,351]],{capColour:[247,163,128]});
+  assert.deepEqual(Array.from(game.read().cues,c=>c.code),["Comma"]);
+});

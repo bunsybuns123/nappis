@@ -128,6 +128,15 @@ const runner = new Runner({
 
 const autoRunner = new AutoRunner({
   ...commonIO,
+  async retryStart(tabId, signal) {
+    const key={key:" ",code:"Space",windowsVirtualKeyCode:32,nativeVirtualKeyCode:32};
+    try {
+      await send(tabId,"Input.dispatchKeyEvent",{...key,type:"keyDown",text:" ",unmodifiedText:" "});
+      await commonIO.sleep(100,signal);
+    } finally {
+      await send(tabId,"Input.dispatchKeyEvent",{...key,type:"keyUp"});
+    }
+  },
   async snapshot(tabId, config) {
     const tab = await checkUrl(tabId);
     try {
