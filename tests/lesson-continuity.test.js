@@ -42,7 +42,7 @@ test("one continuous run survives a missing lesson body and five ignored shifted
   assert.equal(runner.status.state,"stopped",runner.status.message);
   assert.deepEqual(keys,["f","j"]);assert.equal(spaces,6);
   assert.equal(attach,1);assert.equal(detach,1);
-  assert.ok(statuses.some(s=>/oppitunnin latautumista/.test(s.message)));
+  assert.ok(statuses.some(s=>/Waiting for the lesson to load/.test(s.message)));
   assert.ok(statuses.every(s=>s.state!=="error"));
   for(let i=1;i<spaceTimes.length;i++)assert.ok(spaceTimes[i]-spaceTimes[i-1]>=1500);
 });
