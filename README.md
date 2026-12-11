@@ -1,6 +1,6 @@
 # nappis
 
-A Chrome extension that types the highlighted key and advances through practice rounds and lessons in the current NäppisTaituri course. It works on the official HTTPS site and school subdomains, including Espoo.
+A Chrome extension that completes Näppistaituri while AFK. Useful for annoying TO1 homework (so that your course doesn't get disqualified) or other similar work.
 
 ## Install
 
