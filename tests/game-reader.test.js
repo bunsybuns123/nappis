@@ -177,7 +177,7 @@ test("focus selects only the verified receiver and stops if it is disabled", () 
   f.focus();
   assert.equal(f.view.document.activeElement, f.input);
   f.input.disabled = true;
-  assert.throws(() => f.focus(), /kirjoituskenttää/);
+  assert.throws(() => f.focus(), /Game input/);
 });
 
 test("automatic navigation admits same-course tasks and rejects login or another course", () => {

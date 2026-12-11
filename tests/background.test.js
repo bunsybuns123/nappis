@@ -146,7 +146,7 @@ test("automatic startup survives missing script results, context replacement and
   const p=await background({url:autoUrl,
     onScript(request){
       if(request.func.name==="readGame" && ++reads===2)throw new Error("Cannot find context with specified id");
-      if(request.func.name==="focusGame" && ++focuses===1){focusMissing=true;throw new Error("Pelin kirjoituskenttää ei löytynyt.");}
+      if(request.func.name==="focusGame" && ++focuses===1){focusMissing=true;throw new Error("Game input not found.");}
     },
     game:()=>{
       if(focusMissing){focusMissing=false;return {detected:true,state:"loading"};}
@@ -208,7 +208,7 @@ test("manual and automatic writers cannot run in parallel", async () => {
   await p.request({type: "start", mode: "auto"});
   const result = await p.request({type: "start", mode: "manual", text: "x"});
   assert.equal(result.ok, false);
-  assert.match(result.error, /jo käynnissä/);
+  assert.match(result.error, /already running/);
   await p.request({type: "stop"});
 });
 

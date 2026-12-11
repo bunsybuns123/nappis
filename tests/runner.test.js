@@ -129,12 +129,12 @@ test("pause survives popup independence and resume completes", async () => {
 
 test("lost target or changed page halts before the next key", async () => {
   let checks = 0;
-  const {runner, events} = fixture({guard: async () => {if (++checks === 2) throw new Error("Sivu vaihtui.");}});
+  const {runner, events} = fixture({guard: async () => {if (++checks === 2) throw new Error("Page changed.");}});
   runner.start(config);
   await runner.current.done;
   assert.equal(events.filter((event) => event[0] === "key").length, 3);
   assert.equal(runner.status.state, "error");
-  assert.equal(runner.status.message, "Sivu vaihtui.");
+  assert.equal(runner.status.message, "Page changed.");
   assert.equal(events.at(-1)[0], "detach");
 });
 
@@ -142,7 +142,7 @@ test("sequential tasks use fresh text without parallel runs", async () => {
   const queue = [{text: "Ö2"}, {text: "x"}, null];
   const {runner, events} = fixture({next: async () => queue.shift()});
   runner.start({...config, text: "a", autoNext: true});
-  assert.throws(() => runner.start(config), /jo käynnissä/);
+  assert.throws(() => runner.start(config), /already running/);
   await runner.current.done;
   assert.equal(runner.status.rounds, 3);
   assert.equal(events.filter((event) => event[0] === "key" && event[2].type === "char").map((event) => event[2].text).join(""), "aÖ2x");

@@ -52,7 +52,7 @@ export function keyEvents(character) {
 export function physicalKeyEvents(code) {
   const keys={Tab:["Tab",9,0],CapsLock:["CapsLock",20,0],ShiftLeft:["Shift",16,8],ShiftRight:["Shift",16,8],BracketRight:["Dead",221,0]};
   const key=keys[code];
-  if(!key)throw new Error("Fyysistä näppäintä ei tunnistettu.");
+  if(!key)throw new Error("Unrecognized physical key.");
   const sequence=events(key[0],code,key[1],key[2],null);
   if(code.startsWith("Shift")) {
     for(const event of sequence)event.location=code==="ShiftRight"?2:1;

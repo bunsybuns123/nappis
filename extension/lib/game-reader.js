@@ -49,7 +49,7 @@ export function readGame(options = {}) {
     if (!isVisible(applet)) return {...result, detected: true, state: "loading"};
     result.detected = true;
     try {view = applet.contentWindow; void view.document.documentElement;} catch {
-      return {...result, state: "unavailable", reason: "Pelin iframe ei ole samassa domainissa."};
+      return {...result, state: "unavailable", reason: "The game frame is on another domain."};
     }
   }
   const doc = view.document;
@@ -84,12 +84,12 @@ export function readGame(options = {}) {
       }
       result.menu.sort((a, b) => Number(a.completed) - Number(b.completed) || (a.number || Infinity) - (b.number || Infinity));
       if (result.menu.length) return {...result, detected: true, ready: true, state: "menu", source: "dom", menuScope: "lessons"};
-      if (host.location.pathname === "/studying") return {...result, detected: true, state: "loading", reason: "Tämän kurssin avointa oppituntia ei löytynyt."};
+      if (host.location.pathname === "/studying") return {...result, detected: true, state: "loading", reason: "No open lesson found for this course."};
     }
     return {...result, state: result.detected ? "loading" : "unavailable"};
   }
   result.detected = result.ready = true;
-  result.profile = "CreateJS-näppäinpeli";
+  result.profile = "CreateJS typing game";
   result.focused = doc.activeElement === input && (view === host || host.document.activeElement === applet);
   result.documentToken = `${view.location.href}:${view.performance?.timeOrigin ?? 0}`;
   const canvasRect = canvas.getBoundingClientRect();
@@ -299,7 +299,7 @@ export function readGame(options = {}) {
   // completed-rounds message wins over balloon counts and replay controls.
   if (/kaikki\s+kierrokset\s+tehty/i.test(labels.join(" ")) || screenMask("roundsDone")) {
     return {...result,state:"round-complete",exerciseComplete:true,roundsRemaining:0,
-      button:{kind:"next",key:" ",label:"Kaikki kierrokset tehty, jatka",token:`${result.documentToken}:rounds-done:${fingerprint([306,120,246,36])}`,delayMs:1200}};
+      button:{kind:"next",key:" ",label:"Continue after final round",token:`${result.documentToken}:rounds-done:${fingerprint([306,120,246,36])}`,delayMs:1200}};
   }
   const headerLabels = texts.filter(({node}) => {const b = textBounds(node); return b && b.x > canvas.width * .66 && b.y < canvas.height * .18;})
     .sort((a, b) => textBounds(a.node).y - textBounds(b.node).y).map(({label}) => label).join(" ");
@@ -311,7 +311,7 @@ export function readGame(options = {}) {
       b.x + b.width / 2 > canvas.width * .90 && b.y + b.height / 2 < canvas.height * .15)
       .sort((a, b) => Math.abs(a.bounds.x + a.bounds.width / 2 - canvas.width * .966) - Math.abs(b.bounds.x + b.bounds.width / 2 - canvas.width * .966))[0];
     result.lessonComplete = result.complete = true;
-    result.button = {kind: "close", label: "Sulje valmis oppitunti", token: `${result.documentToken}:lesson-complete`,
+    result.button = {kind: "close", label: "Close completed lesson", token: `${result.documentToken}:lesson-complete`,
       point: toPoint(close?.bounds ?? {x: canvas.width * .966, y: canvas.height * .060, width: 0, height: 0})};
     return {...result, state: "lesson-complete"};
   }
@@ -339,14 +339,14 @@ export function readGame(options = {}) {
     const exerciseToken = `${result.documentToken}:exercise:${fingerprint([265, 45, 345, 52])}`;
     const scene = `${exerciseToken}:remaining:${remaining ?? "unknown"}`;
     if (remaining === 0) return {...result, state: "round-complete", roundsRemaining: 0, exerciseComplete: true,
-      button: {kind: "next", key: " ", label: "Kaikki kierrokset tehty, jatka", token: `${scene}:space`, delayMs: 1200}};
+      button: {kind: "next", key: " ", label: "Continue after final round", token: `${scene}:space`, delayMs: 1200}};
     const positions = [[310,285],[422,285],[534,285],[534,385],[422,385],[310,385]];
     const levelNodes = nodes.filter(node => node.mouseEnabled !== false && (node.cursor === "pointer" || node._listeners?.click?.length))
       .map(node => ({node, bounds: boundsOf(node)})).filter(({bounds:b}) => b && b.width >= 30 && b.width < canvas.width * .12 && b.y > canvas.height * .40);
     const recommended = positions.findIndex(([x,y]) => (colourFraction([x-32,y-32,64,64], (r,g,b) => r>180 && g>90 && g<220 && b<110) ?? 0) > .055) + 1;
     result.menu = positions.map(([x,y], index) => {
       const closest = levelNodes.find(({bounds:b}) => Math.hypot(b.x+b.width/2-x*canvas.width/940,b.y+b.height/2-y*canvas.height/550) < canvas.width*.035);
-      return {kind: "level", number: index+1, label: `Pelitaso ${index+1}`, token: `${scene}:level:${index+1}`,
+      return {kind: "level", number: index+1, label: `Level ${index+1}`, token: `${scene}:level:${index+1}`,
         point: toPoint(closest?.bounds ?? {x:x*canvas.width/940,y:y*canvas.height/550,width:0,height:0})};
     });
     return {...result, state: "level-menu", menuScope: "levels", exerciseToken, roundsRemaining: remaining, recommendedLevel: recommended || 1};
@@ -367,14 +367,14 @@ export function readGame(options = {}) {
   if (overview) {
     const allDone = markers.includes("done") && !markers.includes("pending") && !highlightedExercise;
     if (allDone) return {...result, state:"lesson-complete", lessonComplete:true, complete:true,
-      button:{kind:"close", label:"Sulje valmis oppitunti",token:`${result.documentToken}:lesson-complete`,
+      button:{kind:"close", label:"Close completed lesson",token:`${result.documentToken}:lesson-complete`,
         point:toPoint({x:canvas.width*.966,y:canvas.height*.060,width:0,height:0}),delayMs:1200}};
-    return {...result,state:"lesson-overview",highlightedExercise:highlightedExercise||null,button:{kind:"next",key:" ",label:"Aloita korostettu harjoitus",
+    return {...result,state:"lesson-overview",highlightedExercise:highlightedExercise||null,button:{kind:"next",key:" ",label:"Start highlighted exercise",
       token:`${result.documentToken}:overview:${markers.join("-")}:${fingerprint([92,130,75,285])}`,delayMs:1200}};
   }
   if (resultText || screenMask("results")) {
     const numbers = labels.filter((label) => /^\d+$/.test(label)).join("|");
-    result.button = {kind: "next", label: "Jatka välilyönnillä", key: " ", token: `${result.documentToken}:results:${numbers}`, delayMs: 1200};
+    result.button = {kind: "next", label: "Continue with Space", key: " ", token: `${result.documentToken}:results:${numbers}`, delayMs: 1200};
     return {...result, state: "result", exerciseComplete: true};
   }
   // Instruction screens contain static keyboard letters. Read their explicit
@@ -492,7 +492,7 @@ export function readGame(options = {}) {
         scene = `foreground:${hash >>> 0}`;
       } catch {scene += ":prompt";}
     }
-    result.button = {kind: "next", key: " ", label: "Jatka ohjeesta välilyönnillä", token: `${result.documentToken}:instruction:${scene}`, delayMs: 1200};
+    result.button = {kind: "next", key: " ", label: "Continue from instructions with Space", token: `${result.documentToken}:instruction:${scene}`, delayMs: 1200};
     return {...result, state: "instruction", greenNextArrow:arrowPrompt};
   }
   const counterAt = (x1,x2,y1,y2) => [...new Set(texts.filter(entry=>/^\d{1,6}$/.test(entry.label)).filter(entry=>{
@@ -547,7 +547,7 @@ export function readGame(options = {}) {
       const star=nodes.find(node=>[...(node.graphics?._instructions??[]),...(node.graphics?._activeInstructions??[])].some(c=>c.sides===5) && (()=>{
         const r=boundsOf(node);return r && r.width<65*sx && r.height<65*sy && Math.hypot((r.x+r.width/2)/sx-x,(r.y+r.height/2)/sy-y)<12;
       })());
-      found.push({key:key.key,code:key.code,kind:"keyboard-star",label:key.key===" "?"Välilyönti":key.key==="\n"?"Enter":key.key.toUpperCase(),
+      found.push({key:key.key,code:key.code,kind:"keyboard-star",label:key.key===" "?"Space":key.key==="\n"?"Enter":key.key.toUpperCase(),
         token:`${result.documentToken}:keyboard-star:${key.code}:${star?.id??"position"}`,confidence:"keyboard-position"});
     }
     found.sort((a,b)=>keys.findIndex(k=>k.code===a.code)-keys.findIndex(k=>k.code===b.code));
@@ -569,7 +569,7 @@ export function readGame(options = {}) {
      (patch([320,495,44,32],orange,.12) && patch([485,495,36,29],red,.08)));
   const readyBoard = () => ({...result, state:"round-ready", timerToken:fingerprint([884,95,40,33])});
   if (!stage && idleFallingBoard()) return readyBoard();
-  if (!stage) return {...result, state: "loading", reason: "CreateJS-pelin piirtonäkymää ei vielä löydy."};
+  if (!stage) return {...result, state: "loading", reason: "Waiting for the game canvas."};
   const bottomProgress=counterAt(.385,.475,.86,.98),bottomErrors=counterAt(.565,.64,.86,.98);
   const bottomHUD=motorProfile && (!!bottomProgress && !!bottomErrors ||
     (colourFraction([312,475,62,68],(r,g,b)=>r>180&&g>65&&g<220&&b<110)??0)>.08 &&
@@ -704,7 +704,7 @@ export function readGame(options = {}) {
       alternatives: [...new Set(cues.map(c=>c.key))]};
     return {...result, state: "playing"};
   }
-  if (cues.length) return {...result, state: "ambiguous", reason: "Aktiivista näppäintä ei voi erottaa jonossa olevista näppäimistä."};
+  if (cues.length) return {...result, state: "ambiguous", reason: "Waiting for a distinct active key."};
 
   const descendants = (parent) => texts.filter(({node}) => under(node, parent)).sort((a, b) => {
     const first = textBounds(a.node), second = textBounds(b.node);
@@ -760,14 +760,14 @@ export function readGame(options = {}) {
 export function focusGame() {
   const frame = document.querySelector("iframe#applet");
   let view = window;
-  try {if (frame) view = frame.contentWindow;} catch {throw new Error("Pelin iframeen ei saada yhteyttä.");}
+  try {if (frame) view = frame.contentWindow;} catch {throw new Error("Could not access the game frame.");}
   const input = view.document.querySelector("#keysTaker");
   const canvas = view.document.querySelector("#canvasNav");
-  if (!input || !canvas || input.disabled || input.type !== "text") throw new Error("Pelin kirjoituskenttää ei löytynyt.");
+  if (!input || !canvas || input.disabled || input.type !== "text") throw new Error("Game input not found.");
   canvas.scrollIntoView?.({block: "center", inline: "nearest"});
   frame?.focus({preventScroll: true});
   input.focus({preventScroll: true});
-  if (view.document.activeElement !== input) throw new Error("Pelin kirjoituskenttään ei saada kohdistusta.");
+  if (view.document.activeElement !== input) throw new Error("Could not focus the game input.");
   return true;
 }
 

@@ -9,27 +9,34 @@ export class Runner {
   constructor(io) {
     this.io = io;
     this.current = null;
-    this.status = {state: "idle", sent: 0, total: 0, rounds: 0, message: "Valmiina"};
+    this.status = {state: "idle", sent: 0, total: 0, rounds: 0, message: "Ready"};
   }
 
   publish(patch) {
+    const run = this.current;
+    if (run?.manualClock !== undefined) {
+      const now = this.io.now?.() ?? Date.now();
+      if (this.status.state === "running") run.manualMs += now - run.manualClock;
+      run.manualClock = now;
+      patch.activeMs = Math.floor(run.manualMs);
+    }
     this.status = {...this.status, ...patch};
     this.io.status(publicStatus(this.status));
   }
 
   start(config) {
-    if (this.current) throw new Error("Kirjoitus on jo käynnissä.");
+    if (this.current) throw new Error("A session is already running.");
     const text = normalizedText(config.text);
-    if (!text.length) throw new Error("Lisää harjoituksen teksti.");
-    if (text.length > 50_000) throw new Error("Teksti on liian pitkä.");
+    if (!text.length) throw new Error("Enter the exercise text.");
+    if (text.length > 50_000) throw new Error("Exercise text is too long.");
     // Tabs move focus and are intentionally rejected in exercise payloads.
     if (/[\t\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(text)) {
-      throw new Error("Poista tekstistä sarkaimet ja ohjausmerkit.");
+      throw new Error("Remove tabs and control characters from the text.");
     }
-    const run = {config, text, index: 0, paused: false, controller: new AbortController()};
+    const run = {config, text, manualClock: this.io.now?.() ?? Date.now(), manualMs: 0, index: 0, paused: false, controller: new AbortController()};
     this.current = run;
     this.publish({state: "starting", mode: "manual", tabId: config.tabId, sent: 0, total: Array.from(text).length,
-      rounds: 0, message: "Aloitetaan", error: null});
+      rounds: 0, currentKey: null, message: "Starting", error: null});
     run.done = this.execute(run);
     return publicStatus(this.status);
   }
@@ -38,18 +45,18 @@ export class Runner {
     const run = this.current;
     if (!run || this.status.state !== "running") return publicStatus(this.status);
     run.paused = true;
-    this.publish({state: "paused", message: "Tauolla"});
+    this.publish({state: "paused", message: "Paused"});
     return publicStatus(this.status);
   }
 
   resume() {
     if (!this.current || !this.current.paused) return publicStatus(this.status);
     this.current.paused = false;
-    this.publish({state: "running", message: "Kirjoittaa"});
+    this.publish({state: "running", message: "Typing"});
     return publicStatus(this.status);
   }
 
-  async stop(message = "Pysäytetty") {
+  async stop(message = "Stopped") {
     const run = this.current;
     if (!run) return publicStatus(this.status);
     run.controller.abort();
@@ -80,7 +87,7 @@ export class Runner {
   async execute(run) {
     const signal = run.controller.signal;
     const ensureLive = () => {
-      if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");
+      if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     };
     let attached = false;
     try {
@@ -91,7 +98,7 @@ export class Runner {
       ensureLive();
       // Close the popup and focus the selected exercise before any key is sent.
       await this.io.sleep(700, signal);
-      this.publish({state: "running", message: "Kirjoittaa"});
+      this.publish({state: "running", message: "Typing"});
       for (;;) {
         const chars = Array.from(run.text);
         this.publish({total: chars.length, sent: 0});
@@ -112,23 +119,23 @@ export class Runner {
         ensureLive();
         this.publish({rounds: this.status.rounds + 1});
         if (!run.config.autoNext) break;
-        this.publish({state: "waiting", message: "Odottaa seuraavaa"});
+        this.publish({state: "waiting", message: "Waiting for the next exercise"});
         const next = await this.io.next(run.config.tabId, run.config.frameId, signal);
         ensureLive();
         if (!next) break;
         run.text = normalizedText(next.text);
         if (!run.text.length || run.text.length > 50_000 || /[\t\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(run.text)) {
-          throw new Error("Seuraavan tehtävän tekstiä ei tunnistettu.");
+          throw new Error("Could not read the next exercise text.");
         }
         await this.io.prepare(run.config.tabId, run.config.frameId);
-        this.publish({state: "running", message: "Kirjoittaa"});
+        this.publish({state: "running", message: "Typing"});
       }
-      this.publish({state: "done", message: "Teksti kirjoitettu"});
+      this.publish({state: "done", message: "Text completed"});
     } catch (error) {
       if (signal.aborted || error.name === "AbortError") {
-        this.publish({state: "stopped", message: "Pysäytetty"});
+        this.publish({state: "stopped", message: "Stopped"});
       } else {
-        this.publish({state: "error", message: error.message || "Kirjoitus keskeytyi.", error: true});
+        this.publish({state: "error", message: error.message || "Typing interrupted.", error: true});
       }
     } finally {
       // Keep the run occupied until detach completes, avoiding start/stop races.
@@ -140,8 +147,8 @@ export class Runner {
 
 export function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException("Pysäytetty", "AbortError"));
-    const onAbort = () => {clearTimeout(timer); reject(new DOMException("Pysäytetty", "AbortError"));};
+    if (signal?.aborted) return reject(new DOMException("Stopped", "AbortError"));
+    const onAbort = () => {clearTimeout(timer); reject(new DOMException("Stopped", "AbortError"));};
     const timer = setTimeout(() => {signal?.removeEventListener("abort", onAbort); resolve();}, ms);
     signal?.addEventListener("abort", onAbort, {once: true});
   });

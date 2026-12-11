@@ -8,7 +8,7 @@ let originalDiscardable = null;
 let saving = Promise.resolve();
 let lastSave = 0;
 let lastState = null;
-let latestStatus = {state: "idle", sent: 0, total: 0, rounds: 0, message: "Valmiina"};
+let latestStatus = {state: "idle", sent: 0, total: 0, rounds: 0, message: "Ready"};
 const ports = new Set();
 const send = (tabId, method, params) => chrome.debugger.sendCommand({tabId}, method, params);
 const transientContext = error => /frame.*removed|frame.*not found|(?:execution )?context.*destroyed|no frame with id|cannot find context|document.*unloaded/i.test(error.message ?? "");
@@ -20,7 +20,7 @@ async function main(tabId, func, args = []) {
 
 async function pageMessage(tabId, action, frameId = 0, extra = {}) {
   const result = await chrome.tabs.sendMessage(tabId, {channel: "nappis", action, ...extra}, {frameId});
-  if (!result?.ok) throw new Error(result?.error || "Sivuun ei saatu yhteyttä.");
+  if (!result?.ok) throw new Error(result?.error || "Could not connect to the page.");
   return result.data;
 }
 
@@ -28,7 +28,7 @@ async function checkUrl(tabId) {
   const tab = await chrome.tabs.get(tabId);
   const scope = autoRunner.current?.config.scope;
   if (!allowedPage(tab.url) || (scope ? !inGameScope(tab.url, scope) : lockedUrl && tab.url !== lockedUrl)) {
-    throw new Error("Sivu vaihtui. Kirjoitus pysäytettiin.");
+    throw new Error("Page changed. Session stopped.");
   }
   return tab;
 }
@@ -72,8 +72,8 @@ const commonIO = {
       chrome.power?.releaseKeepAwake();
       lockedUrl = null;
       throw new Error(/another debugger|already attached/i.test(error.message)
-        ? "Sulje tämän välilehden DevTools ja yritä uudelleen."
-        : "Selain ei salli kirjoitusyhteyttä.");
+        ? "Close DevTools for this tab and try again."
+        : "Chrome blocked the typing connection.");
     }
   },
   async key(tabId, event) {await send(tabId, "Input.dispatchKeyEvent", event);},
@@ -112,8 +112,8 @@ const runner = new Runner({
       await checkUrl(tabId);
       point = await pageMessage(tabId, "nextPoint", frameId);
     }
-    if (!point) throw new Error("Seuraavaa painiketta ei löytynyt.");
-    if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");
+    if (!point) throw new Error("Next button not found.");
+    if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     await send(tabId, "Input.dispatchMouseEvent", {type: "mousePressed", button: "left", clickCount: 1, ...point});
     await send(tabId, "Input.dispatchMouseEvent", {type: "mouseReleased", button: "left", clickCount: 1, ...point});
     for (let i = 0; i < 50; i++) {
@@ -122,7 +122,7 @@ const runner = new Runner({
       const after = await pageMessage(tabId, "inspect", frameId);
       if (after.text && after.signature !== before.signature && after.targetReady) return after;
     }
-    throw new Error("Seuraavan tehtävän teksti ei vaihtunut.");
+    throw new Error("The next exercise text did not change.");
   }
 });
 
@@ -142,7 +142,7 @@ const autoRunner = new AutoRunner({
     try {
       const result = await main(tabId, readGame, [{course: config.scope.course}]);
       if (!result && config.continuous) return {detected:true,state:"loading"};
-      if (!result) throw new Error("Pelin tunnistin ei vastannut.");
+      if (!result) throw new Error("The game did not respond.");
       if (!result.detected && tab.status === "loading") return {detected: true, state: "loading"};
       return result;
     } catch (error) {
@@ -162,7 +162,7 @@ const autoRunner = new AutoRunner({
       // caller re-reads before sending any key, so retry on the next loop.
       await checkUrl(tabId);
       if (transientContext(error)) return false;
-      if (/Pelin kirjoituskenttää ei löytynyt/.test(error.message)) {
+      if (/Game input not found/.test(error.message)) {
         const page=await autoRunner.io.snapshot(tabId,autoRunner.current.config);
         if(!page.detected || !page.ready || page.state==="loading") return false;
       }
@@ -181,18 +181,18 @@ const autoRunner = new AutoRunner({
       const confirmed = await autoRunner.io.snapshot(tabId, config);
       if (confirmed.state !== page.state || !confirmed.focused || autoRunner.current?.paused ||
           (instructionSpace ? confirmed.documentToken!==action.documentToken || confirmed.button?.kind!=="next" || confirmed.button.key!==" " : confirmed.button?.token!==fresh.token)) return false;
-      if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");
+      if (signal.aborted) throw new DOMException("Stopped", "AbortError");
       await autoRunner.sendCharacter(tabId, " ");
       return true;
     }
-    if (fresh.href && !inGameScope(fresh.href, config.scope)) throw new Error("Seuraava tehtävä on valitun kurssin ulkopuolella.");
+    if (fresh.href && !inGameScope(fresh.href, config.scope)) throw new Error("The next exercise is outside this course.");
     if (fresh.kind === "menu" && page.menuScope === "lessons" && fresh.href) {
       await send(tabId, "Emulation.setFocusEmulationEnabled", {enabled: true});
       const plan = await main(tabId, lessonNavigation, [{course:config.scope.course,href:fresh.href,reset:true}]);
       if (plan?.found && plan.tabs > 0 && plan.tabs <= 80) {
         const press = async (key, code, vk) => {
           await checkUrl(tabId);
-          if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");
+          if (signal.aborted) throw new DOMException("Stopped", "AbortError");
           if (autoRunner.current?.paused) return false;
           try {await send(tabId,"Input.dispatchKeyEvent",{type:"rawKeyDown",key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});}
           finally {await send(tabId,"Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});}
@@ -210,12 +210,12 @@ const autoRunner = new AutoRunner({
       }
     }
     if (fresh.navigate && fresh.kind === "lessons" && page.complete) {
-      if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");
+      if (signal.aborted) throw new DOMException("Stopped", "AbortError");
       await chrome.tabs.update(tabId, {url: fresh.href});
       return true;
     }
     const point = fresh.point;
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new Error("Seuraavan painikkeen sijaintia ei tunnistettu.");
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new Error("Could not locate the next button.");
     const {width, height} = page.viewport ?? {};
     if (Number.isFinite(height) && (point.y < 8 || point.y > height - 8 || point.x < 8 || point.x > width - 8)) {
       const clamp = (v, max) => Math.min(max - 8, Math.max(8, v));
@@ -224,7 +224,7 @@ const autoRunner = new AutoRunner({
       return false;
     }
     await checkUrl(tabId);
-    if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");
+    if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     if (autoRunner.current?.paused) return false;
     // Release the mouse even if cancellation arrives after mousePressed.
     try {await send(tabId, "Input.dispatchMouseEvent", {type: "mousePressed", button: "left", clickCount: 1, ...point});}
@@ -237,7 +237,7 @@ const ready = (async () => {
   const {status} = await chrome.storage.session.get("status");
   if (status) {
     const interrupted = ["starting", "running", "paused", "waiting"].includes(status.state);
-    latestStatus = interrupted ? {...status, state: "stopped", message: "Keskeytynyt. Aloita uudelleen."} : status;
+    latestStatus = interrupted ? {...status, state: "stopped", message: "Session interrupted. Start again."} : status;
     runner.status = latestStatus;
   }
   await chrome.action.setBadgeText({text: ""});
@@ -246,7 +246,7 @@ const ready = (async () => {
 
 async function inspectTab(tabId) {
   const tab = await chrome.tabs.get(tabId);
-  if (!allowedPage(tab.url)) return {supported: false, message: "Avaa Näppistaiturin harjoitus."};
+  if (!allowedPage(tab.url)) return {supported: false, message: "Open a NäppisTaituri exercise."};
   // activeTab is granted by opening the extension. No permanent host access.
   let frames;
   try {frames = await chrome.scripting.executeScript({target: {tabId, allFrames: true}, files: ["content.js"]});}
@@ -267,37 +267,37 @@ async function inspectTab(tabId) {
 
 async function handle(message, sender) {
   await ready;
-  if (sender.id !== chrome.runtime.id) throw new Error("Tuntematon pyyntö.");
+  if (sender.id !== chrome.runtime.id) throw new Error("Unknown request.");
   const internalPage = sender.url?.startsWith(chrome.runtime.getURL(""));
   if (message.type === "selectionChanged") return {ok: true};
   // Only our extension pages can start, stop or export diagnostics.
-  if (!internalPage) throw new Error("Pyyntö ei ole lisäosan käyttöliittymästä.");
+  if (!internalPage) throw new Error("Open nappis to use this action.");
   switch (message.type) {
     case "getState": return publicStatus(latestStatus);
     case "inspect": return inspectTab(message.tabId);
     case "pick": {
-      if (runner.current || autoRunner.current) throw new Error("Pysäytä kirjoitus ennen valintaa.");
+      if (runner.current || autoRunner.current) throw new Error("Stop the session before selecting an element.");
       await checkUrl(message.tabId);
-      if (!["source", "target", "next"].includes(message.kind)) throw new Error("Virheellinen valinta.");
+      if (!["source", "target", "next"].includes(message.kind)) throw new Error("Invalid selection.");
       return pageMessage(message.tabId, "pick", message.frameId ?? 0, {kind: message.kind});
     }
     case "start": {
-      if (runner.current || autoRunner.current) throw new Error("Kirjoitus on jo käynnissä.");
+      if (runner.current || autoRunner.current) throw new Error("A session is already running.");
       const tab = await checkUrl(message.tabId);
       if (message.mode === "auto") {
         const scope = gameScope(tab.url);
         const page = await main(message.tabId, readGame, [{course: scope.course}]);
-        if (!page?.detected || page.state === "unavailable") throw new Error(page?.reason || "Peliä ei tunnistettu.");
-        if (runner.current || autoRunner.current) throw new Error("Kirjoitus on jo käynnissä.");
+        if (!page?.detected || page.state === "unavailable") throw new Error(page?.reason || "No practice game detected.");
+        if (runner.current || autoRunner.current) throw new Error("A session is already running.");
         return autoRunner.start({tabId: message.tabId, scope, initialLesson: scope.initialLesson,
           speed: message.speed, targetMs: SESSION_TARGET_MS, continuous: true, rareMistakes: true, startSpace: true});
       }
       const inspection = await pageMessage(message.tabId, "inspect", message.frameId ?? 0);
-      if (!inspection.targetReady) throw new Error("Valitse kirjoitusalue.");
+      if (!inspection.targetReady) throw new Error("Select the typing area.");
       if (message.autoNext && (!inspection.sourceReady || !inspection.nextReady)) {
-        throw new Error("Valitse tekstialue ja seuraava painike.");
+        throw new Error("Select the exercise text and next button.");
       }
-      if (runner.current || autoRunner.current) throw new Error("Kirjoitus on jo käynnissä.");
+      if (runner.current || autoRunner.current) throw new Error("A session is already running.");
       return runner.start({tabId: message.tabId, frameId: message.frameId ?? 0,
         text: message.text, speed: message.speed, autoNext: !!message.autoNext});
     }
@@ -314,7 +314,7 @@ async function handle(message, sender) {
         button: game.button?.label, menuCount: game.menu?.length ?? 0};
       return data;
     }
-    default: throw new Error("Tuntematon toiminto.");
+    default: throw new Error("Unknown action.");
   }
 }
 
@@ -334,13 +334,13 @@ chrome.commands.onCommand.addListener((command) => {if (command === "stop") void
 chrome.debugger.onDetach.addListener((source) => {
   const active = activeRunner();
   if (source.tabId === active.current?.config.tabId && !["done", "stopped", "error"].includes(active.status.state)) {
-    void active.stop("Selaimen yhteys katkesi.");
+    void active.stop("Browser disconnected.");
   }
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   void chrome.storage.session.remove(`draft-${tabId}`).catch(() => {});
   const active = activeRunner();
-  if (tabId === active.current?.config.tabId) void active.stop("Välilehti suljettiin.");
+  if (tabId === active.current?.config.tabId) void active.stop("Tab closed.");
 });
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "loading") void chrome.storage.session.remove(`draft-${tabId}`).catch(() => {});
@@ -348,9 +348,9 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (tabId !== active.current?.config.tabId) return;
   if (active === autoRunner) {
     const scope = active.current.config.scope;
-    if (change.url && !inGameScope(change.url, scope)) void active.stop("Sivu vaihtui valitun kurssin ulkopuolelle.");
-    else if (change.status === "loading") void checkUrl(tabId).catch(() => active.stop("Sivu vaihtui."));
+    if (change.url && !inGameScope(change.url, scope)) void active.stop("Left the selected course.");
+    else if (change.status === "loading") void checkUrl(tabId).catch(() => active.stop("Page changed."));
   } else if (change.status === "loading" || (change.url && change.url !== lockedUrl)) {
-    void active.stop("Sivu vaihtui.");
+    void active.stop("Page changed.");
   }
 });

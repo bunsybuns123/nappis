@@ -246,7 +246,7 @@ test("an unexpected keyboard-star error prevents sending the next star",async()=
     snapshot:async()=>({detected:true,ready:true,focused:true,documentToken:"doc",state:"playing",layout:"keyboard-stars",cues:[cue("r"),cue("p")],cue:cue("r"),menu:[],errors:String(errors),progress:"0"}),
     key:async(tab,e)=>{if(e.type==="char"){inputs.push(e.text);errors++;}}});
   runner.start({tabId:7,speed:1800,targetMs:0});await runner.current.done;
-  assert.equal(runner.status.state,"error");assert.deepEqual(inputs,["r"]);assert.match(runner.status.message,/väärästä näppäimestä/);
+  assert.equal(runner.status.state,"error");assert.deepEqual(inputs,["r"]);assert.match(runner.status.message,/incorrect key/);
 });
 
 test("already acknowledged lingering stars do not count as ongoing practice",async()=>{

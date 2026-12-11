@@ -1,13 +1,15 @@
 # nappis
 
-Chrome-laajennus, joka kirjoittaa NäppisTaiturin pelissä näkyvän näppäimen ja siirtyy seuraavaan kierrokseen tai oppituntiin saman kurssin sisällä. Toimii NäppisTaiturin HTTPS-sivustolla ja sen koulukohtaisissa aliverkkotunnuksissa.
+A Chrome extension that types the highlighted key and advances through practice rounds and lessons in the current NäppisTaituri course. It works on the official HTTPS site and school subdomains, including Espoo.
 
-## Asennus
+## Install
 
-1. Lataa ZIP [uusimmasta julkaisusta](https://github.com/bunsybuns123/nappis/releases/latest) ja pura se.
-2. Avaa Chromessa `chrome://extensions` ja ota kehittäjätila käyttöön.
-3. Valitse **Lataa pakkaamaton laajennus** ja avaa purettu `extension`-kansio.
+1. Download and extract the ZIP from the [latest release](https://github.com/bunsybuns123/nappis/releases/latest).
+2. Open `chrome://extensions` and enable **Developer mode**.
+3. Choose **Load unpacked** and select the extracted `extension` folder.
 
-## Käyttö
+## Use
 
-Avaa NäppisTaiturissa pelin oppitunti. Kun laajennus näyttää **Peli tunnistettu**, säädä nopeus ja valitse **Aloita**. Pidä pelin välilehti auki. **Tauko** keskeyttää ajon ja **Jatka** jatkaa sitä. **Pysäytä** tai **Alt + Shift + X** lopettaa ajon. 65 minuutin harjoittelutavoitteen täyttyessä ajo jatkuu, kunnes pysäytät sen.
+Open a NäppisTaituri practice game, open nappis, and select **Start**. Keep the game tab open. Reopen nappis to see your practice time and completed rounds, pause, resume, or stop. **Alt + Shift + X** also stops the session.
+
+Adjust speed in **Settings**. Sessions continue past the 65-minute practice target. **Settings → Advanced** contains manual controls and diagnostic export.

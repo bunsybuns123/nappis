@@ -10,11 +10,11 @@ export function allowedPage(value) {
 
 /** Automatic navigation stays in the course opened by the user. */
 export function gameScope(value) {
-  if (!allowedPage(value)) throw new Error("Avaa Näppistaiturin harjoitus.");
+  if (!allowedPage(value)) throw new Error("Open a NäppisTaituri exercise.");
   const url = new URL(value);
   const course = url.pathname.match(/^\/applet\/([a-z0-9_-]+)\/[a-z0-9_-]+\/?$/i)?.[1];
-  if (!course) throw new Error("Avaa ensin pelin oppitunti.");
-  if (course === "test") throw new Error("Automaattinen tila on tarkoitettu harjoituspeleihin.");
+  if (!course) throw new Error("Open a practice lesson first.");
+  if (course === "test") throw new Error("Automatic mode requires a practice game.");
   return {origin: url.origin, course, initialLesson: url.pathname};
 }
 

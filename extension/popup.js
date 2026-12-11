@@ -1,5 +1,5 @@
 const byId = (id) => document.getElementById(id);
-const ui = Object.fromEntries(["site", "status", "dot", "sent", "total", "progress", "text", "speed", "speed-value", "auto-next", "error", "start", "stop", "pick-source", "pick-target", "target-check", "pick-next", "diagnostics", "manual-counter", "automatic-panel", "session-time", "auto-sent", "rounds", "current-key", "manual-fields", "manual-next", "manual-mode"].map((id) => [id, byId(id)]));
+const ui = Object.fromEntries(["session-time", "rounds", "status", "error", "start", "stop", "speed-value", "speed", "current-key", "auto-sent", "version", "manual-mode", "manual-fields", "text", "pick-source", "pick-target", "pick-next", "auto-next", "diagnostics"].map((id) => [id, byId(id)]));
 let tabId;
 let inspection = {};
 let status = {state: "idle", total: 0, sent: 0};
@@ -13,7 +13,7 @@ const clock = (ms) => `${Math.floor((ms ?? 0) / 60_000)}:${String(Math.floor((ms
 
 async function message(type, extra = {}) {
   const result = await chrome.runtime.sendMessage({type, tabId, frameId: inspection.frameId ?? 0, ...extra});
-  if (!result?.ok) throw new Error(result?.error || "Lisäosaan ei saatu yhteyttä.");
+  if (!result?.ok) throw new Error(result?.error || "Could not connect to nappis.");
   return result.data;
 }
 
@@ -35,49 +35,45 @@ function render(nextStatus = status) {
   const canUse = inspection.supported;
   const belongsHere = !status.tabId || status.tabId === tabId;
   const auto = automatic();
-  ui["automatic-panel"].hidden = !auto;
-  for (const id of ["manual-counter", "manual-fields", "manual-next", "pick-next"]) ui[id].hidden = auto;
+  ui["manual-fields"].hidden = !ui["manual-mode"].checked;
   ui["manual-mode"].disabled = isBusy;
-  ui["session-time"].textContent = clock(status.mode === "auto" && belongsHere ? status.activeMs : 0);
-  ui["auto-sent"].textContent = String(status.mode === "auto" && belongsHere ? status.sent ?? 0 : 0);
-  ui.rounds.textContent = String(status.mode === "auto" && belongsHere ? status.rounds ?? 0 : 0);
-  ui["current-key"].textContent = status.currentKey && isBusy && belongsHere ? `${status.currentKey}` : "";
-  ui.dot.className = `dot${status.state === "paused" ? " paused" : status.state === "error" ? " failed" : isBusy ? " active" : ""}`;
-  let text = status.message || "Valmiina";
-  if (!isBusy && status.state === "idle") {
-    text = !canUse ? "Avaa Näppistaiturin harjoitus" : auto ? "Peli tunnistettu" : inspection.blockedFrame ? "Harjoituksen iframea ei tueta" :
-      !inspection.targetReady ? "Valitse kirjoitusalue" : !ui.text.value.length ? "Lisää harjoituksen teksti" : "Valmiina";
+  ui["session-time"].textContent = clock(status.activeMs);
+  ui["auto-sent"].textContent = String(status.sent ?? 0);
+  ui.rounds.textContent = String(status.rounds ?? 0);
+  ui["current-key"].textContent = isBusy && status.currentKey || "None";
+  let notice = "";
+  if (isBusy && !belongsHere) notice = "Session running in another tab.";
+  else if (status.state === "error" || status.state === "waiting") notice = status.message;
+  else if (!canUse) notice = "Open a NäppisTaituri exercise.";
+  else if (!isBusy && !auto) {
+    if (inspection.blockedFrame) notice = "This exercise frame is unsupported.";
+    else if (!ui["manual-mode"].checked) notice = "Waiting for a practice game.";
+    else if (!inspection.targetReady) notice = "Select the typing area in Advanced.";
+    else if (!ui.text.value.length) notice = "Enter the exercise text in Advanced.";
   }
-  if (isBusy && !belongsHere) text = "Kirjoitus toisessa välilehdessä";
-  ui.status.textContent = text;
-  const total = isBusy || status.state !== "idle" ? status.total : Array.from(ui.text.value).length;
-  ui.sent.textContent = String(status.sent ?? 0);
-  ui.total.textContent = String(total ?? 0);
-  ui.progress.max = auto ? status.targetMs ?? 65 * 60_000 : Math.max(1, total ?? 0);
-  ui.progress.value = auto ? status.activeMs ?? 0 : status.sent ?? 0;
+  ui.status.textContent = notice || "";
+  ui.status.hidden = !notice;
   ui.text.disabled = isBusy;
   ui.speed.disabled = isBusy;
   ui["auto-next"].disabled = isBusy || !inspection.nextReady || !inspection.sourceReady;
-  ui["target-check"].textContent = inspection.targetReady ? "✓" : "";
   for (const id of ["pick-source", "pick-target", "pick-next"]) ui[id].disabled = isBusy || !canUse || inspection.blockedFrame;
   ui.diagnostics.disabled = isBusy || !canUse;
   const canPause = status.state === "running" || status.state === "waiting" && status.mode === "auto";
-  ui.start.textContent = status.state === "paused" ? "Jatka" : canPause ? "Tauko" : "Aloita";
+  ui.start.textContent = status.state === "paused" ? "Resume" : canPause ? "Pause" : "Start";
   ui.start.disabled = isBusy ? !belongsHere || !(canPause || status.state === "paused") :
-    !canUse || (auto ? !inspection.automatic : !inspection.targetReady || !ui.text.value.length);
-  ui.stop.disabled = !isBusy;
+    !canUse || (!auto && !ui["manual-mode"].checked) || (auto ? !inspection.automatic : !inspection.targetReady || !ui.text.value.length);
+  ui.stop.hidden = !isBusy;
+  ui.stop.disabled = !belongsHere || !isBusy;
 }
 
-function updateSpeed() {ui["speed-value"].textContent = `${ui.speed.value} ${automatic() ? "näppäintä" : "merkkiä"}/min`;}
+function updateSpeed() {ui["speed-value"].textContent = `${ui.speed.value} ${automatic() ? "keys" : "characters"}/min`;}
 
 ui["manual-mode"].addEventListener("change", () => {
-  if (!busy()) status = {state: "idle", sent: 0, total: 0};
   render(); updateSpeed();
 });
 
 ui.text.addEventListener("input", () => {
   ui.error.hidden = true;
-  if (!busy()) status = {state: "idle", sent: 0, total: 0};
   render();
   void saveDraft().catch(showError);
 });
@@ -112,11 +108,11 @@ ui.diagnostics.addEventListener("click", async () => {
   try {
     const data = await message("diagnostics");
     if (!data || typeof data !== "object" || Object.keys(data).length === 0) {
-      throw new Error("Tarkistustietoja ei saatu. Avaa harjoitus ja yritä uudelleen.");
+      throw new Error("Open an exercise and try exporting again.");
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
     const anchor = document.createElement("a");
-    anchor.href = url; anchor.download = "nappis-tarkistus.json"; anchor.click();
+    anchor.href = url; anchor.download = "nappis-diagnostics.json"; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (error) {showError(error);}
 });
@@ -124,7 +120,7 @@ ui.diagnostics.addEventListener("click", async () => {
 async function init() {
   try {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-    if (!tab?.id) throw new Error("Avaa harjoitus selaimeen.");
+    if (!tab?.id) throw new Error("Open an exercise in Chrome.");
     tabId = tab.id;
     const settings = await chrome.storage.local.get(["speed", "autoNext"]);
     if (settings.speed) ui.speed.value = String(settings.speed);
@@ -132,7 +128,8 @@ async function init() {
     status = await message("getState");
     inspection = await message("inspect");
     updateSpeed();
-    ui.site.textContent = inspection.hostname || "Näppistaituri";
+    ui.version.textContent = chrome.runtime.getManifest().version;
+    ui["manual-mode"].checked = busy() && status.mode === "manual";
     if (inspection.text) ui.text.value = inspection.text;
     const key = `draft-${tabId}`;
     const saved = (await chrome.storage.session.get(key))[key];
@@ -144,8 +141,8 @@ async function init() {
     render();
     port = chrome.runtime.connect({name: "status"});
     port.onMessage.addListener((value) => render(value));
-    port.onDisconnect.addListener(() => {if (busy()) showError("Lisäosan yhteys katkesi.");});
-  } catch (error) {ui.site.textContent = "Yhteys puuttuu"; showError(error); render();}
+    port.onDisconnect.addListener(() => {if (busy()) showError("Connection lost. Reopen nappis.");});
+  } catch (error) {showError(error); render();}
 }
 
 void init();

@@ -75,7 +75,7 @@
     Object.assign(box.style, {position: "fixed", pointerEvents: "none", border: "2px solid #212121", borderRadius: "8px", zIndex: "2147483646"});
     const hint = document.createElement("div");
     hint.dataset.naPicker = "1";
-    hint.textContent = {source: "Valitse harjoituksen tekstialue. Esc peruu.", target: "Valitse kirjoitusalue. Esc peruu.", next: "Valitse seuraavan tehtävän painike. Esc peruu."}[kind];
+    hint.textContent = {source: "Select the exercise text. Press Esc to cancel.", target: "Select the typing area. Press Esc to cancel.", next: "Select the next exercise button. Press Esc to cancel."}[kind];
     Object.assign(hint.style, {position: "fixed", bottom: "24px", left: "50%", transform: "translateX(-50%)", padding: "14px 20px", background: "#212121", color: "#fff", borderRadius: "18px", font: "14px system-ui", zIndex: "2147483647", pointerEvents: "none", boxShadow: "0 8px 30px #0003"});
     document.documentElement.append(box, hint);
     let current = null;
@@ -99,10 +99,10 @@
       move(event);
       if (!current) return;
       if (kind === "target" && !editableSafe(current)) {
-        hint.textContent = "Valitse harjoituksen kirjoitusalue."; return;
+        hint.textContent = "Select the exercise typing area."; return;
       }
       if (kind === "source" && !textFrom(current).length) {
-        hint.textContent = "Tekstiä ei voi lukea tästä alueesta."; return;
+        hint.textContent = "Cannot read text from this area."; return;
       }
       selected[kind] = selectorFor(current);
       cleanup();
@@ -126,7 +126,7 @@
 
   function focusTarget() {
     const target = targetElement();
-    if (!editableSafe(target)) throw new Error("Valitse kirjoitusalue.");
+    if (!editableSafe(target)) throw new Error("Select the typing area.");
     restoreTarget();
     if (!["INPUT", "TEXTAREA"].includes(target.tagName) && !target.isContentEditable && !target.hasAttribute("tabindex")) {
       previousTabIndex = {element: target, value: target.getAttribute("tabindex")};
@@ -134,16 +134,16 @@
     }
     target.focus({preventScroll: true});
     if (document.activeElement !== target) {
-      throw new Error("Kirjoitusaluetta ei voi kohdistaa.");
+      throw new Error("Could not focus the typing area.");
     }
     return {ok: true};
   }
 
   function guard() {
     const target = targetElement();
-    if (!editableSafe(target)) throw new Error("Kirjoitusalue poistui. Valitse se uudelleen.");
+    if (!editableSafe(target)) throw new Error("Typing area removed. Select it again.");
     if (document.activeElement !== target) {
-      throw new Error("Kohdistus vaihtui. Kirjoitus pysäytettiin.");
+      throw new Error("Focus changed. Session stopped.");
     }
     return {ok: true};
   }
@@ -164,7 +164,7 @@
         x += outer.left + frame.clientLeft; y += outer.top + frame.clientTop;
         context = context.parent;
       }
-    } catch {throw new Error("Seuraavan painikkeen iframea ei tueta.");}
+    } catch {throw new Error("The next button is in an unsupported frame.");}
     return {x, y};
   }
 

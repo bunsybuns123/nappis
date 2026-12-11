@@ -33,6 +33,7 @@ async function popup({saved = {}, inspection: patch = {}, status = {state: "idle
         }
       },
       runtime: {
+        getManifest: () => ({version: "0.2.15"}),
         sendMessage: async (message) => {
           messages.push(structuredClone(message));
           operations.push(message.type);
@@ -54,26 +55,28 @@ async function popup({saved = {}, inspection: patch = {}, status = {state: "idle
 test("manual text survives reopening the popup on the same document", async () => {
   const p = await popup({saved: {"draft-7": {text: "Ääkköset ja välit. ", documentId: "doc-a", signature: ":"}}});
   assert.equal(p.elements.text.value, "Ääkköset ja välit. ");
+  p.elements["manual-mode"].checked = true;
+  p.elements["manual-mode"].listeners.change();
   assert.equal(p.elements.start.disabled, false);
-  assert.equal(p.elements.total.textContent, "19");
+  assert.equal(p.elements["manual-fields"].hidden, false);
 });
 
 test("a detected game starts automatically without text and displays the time target", async () => {
   const p = await popup({inspection: {targetReady: false, automatic: {detected: true, ready: true}}});
   assert.equal(p.elements.start.disabled, false);
   assert.equal(p.elements["manual-fields"].hidden, true);
-  assert.equal(p.elements["automatic-panel"].hidden, false);
-  assert.equal(p.elements.progress.max, 3_900_000);
+  assert.equal(p.elements.stop.hidden, true);
+  assert.equal(p.elements.status.hidden, true);
   await p.elements.start.listeners.click();
   assert.equal(p.messages.find((m) => m.type === "start").mode, "auto");
 });
 
 test("automatic waiting can be paused and the live timer excludes supplied pause status", async () => {
   const p = await popup({inspection: {automatic: {detected: true}}});
-  p.updateStatus({state: "waiting", mode: "auto", tabId: 7, activeMs: 3_600_000, sent: 123, rounds: 15, message: "Odottaa seuraavaa"});
+  p.updateStatus({state: "waiting", mode: "auto", tabId: 7, activeMs: 3_600_000, sent: 123, rounds: 15, message: "Waiting for the next exercise"});
   assert.equal(p.elements["session-time"].textContent, "60:00");
   assert.equal(p.elements["auto-sent"].textContent, "123");
-  assert.equal(p.elements.start.textContent, "Tauko");
+  assert.equal(p.elements.start.textContent, "Pause");
   assert.equal(p.elements.start.disabled, false);
   await p.elements.start.listeners.click();
   assert.ok(p.messages.some((m) => m.type === "pause"));
@@ -104,7 +107,7 @@ test("choosing a writing target saves manually entered text before closing", asy
 
 test("unsupported foreign frames prevent picking and starting but allow diagnostics", async () => {
   const p = await popup({inspection: {blockedFrame: true, targetReady: false}});
-  assert.equal(p.elements.status.textContent, "Harjoituksen iframea ei tueta");
+  assert.equal(p.elements.status.textContent, "This exercise frame is unsupported.");
   assert.equal(p.elements["pick-target"].disabled, true);
   assert.equal(p.elements.start.disabled, true);
   assert.equal(p.elements.diagnostics.disabled, false);
@@ -121,17 +124,17 @@ test("auto-next preference is enabled only when both page selections exist", asy
 
 test("live status reconnects the pause, resume and stop controls", async () => {
   const p = await popup();
-  p.updateStatus({state: "running", tabId: 7, sent: 2, total: 5, message: "Kirjoittaa"});
-  assert.equal(p.elements.start.textContent, "Tauko");
+  p.updateStatus({state: "running", tabId: 7, sent: 2, total: 5, message: "Typing"});
+  assert.equal(p.elements.start.textContent, "Pause");
   assert.equal(p.elements.stop.disabled, false);
   assert.equal(p.elements.text.disabled, true);
-  p.updateStatus({state: "paused", tabId: 7, sent: 2, total: 5, message: "Tauolla"});
-  assert.equal(p.elements.start.textContent, "Jatka");
+  p.updateStatus({state: "paused", tabId: 7, sent: 2, total: 5, message: "Paused"});
+  assert.equal(p.elements.start.textContent, "Resume");
 });
 
 test("an empty diagnostic response displays a recovery action", async () => {
   const p = await popup();
   await p.elements.diagnostics.listeners.click();
   assert.equal(p.elements.error.hidden, false);
-  assert.match(p.elements.error.textContent, /Avaa harjoitus/);
+  assert.match(p.elements.error.textContent, /Open an exercise/);
 });

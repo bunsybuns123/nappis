@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "nappis",
-  "version": "0.2.14",
-  "description": "Näppäinpelin tunnistus, jatkuva automaattinen harjoittelu ja oppituntien vaihto.",
+  "version": "0.2.15",
+  "description": "Automate typing rounds and advance through lessons in a NäppisTaituri practice course.",
   "minimum_chrome_version": "118",
   "permissions": ["activeTab", "scripting", "storage", "debugger", "power"],
   "background": {
@@ -26,7 +26,7 @@
   "commands": {
     "stop": {
       "suggested_key": {"default": "Alt+Shift+X"},
-      "description": "Pysäytä kirjoitus"
+      "description": "Stop the current session"
     }
   },
   "content_security_policy": {

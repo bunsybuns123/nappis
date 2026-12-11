@@ -165,7 +165,7 @@ test("failed next action is retried only three times before reporting the failur
   await f.runner.current.done;
   assert.equal(f.runner.status.state, "error");
   assert.equal(f.events.filter((x) => x === "failed-click").length, 3);
-  assert.match(f.runner.status.message, /ei avautunut/);
+  assert.match(f.runner.status.message, /did not open/);
 });
 
 test("a missing next button never reports the time goal as completed", async () => {

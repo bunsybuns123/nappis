@@ -8,7 +8,7 @@ export const SESSION_TARGET_MS = 65 * 60_000;
 /** Read, recheck, press once, then wait for the visible scene to acknowledge. */
 export class AutoRunner extends Runner {
   start(config) {
-    if (this.current) throw new Error("Kirjoitus on jo käynnissä.");
+    if (this.current) throw new Error("A session is already running.");
     const now = this.io.now();
     const run = {config: {...config, mode: "auto"}, paused: false, controller: new AbortController(),
       sentToken: null, documentToken: null, visited: new Set(config.initialLesson ? [`lesson:${config.initialLesson}`] : []),
@@ -20,7 +20,7 @@ export class AutoRunner extends Runner {
       mistakes: config.rareMistakes ? new RareMistakes(this.io.random ?? Math.random) : null, mistakeAllowance: null};
     this.current = run;
     this.publish({state: "starting", mode: "auto", tabId: config.tabId, sent: 0, total: 0, rounds: 0,
-      activeMs: 0, targetMs: run.targetMs, cycle: 1, currentKey: null, message: "Tunnistetaan peliä", error: null});
+      activeMs: 0, targetMs: run.targetMs, cycle: 1, currentKey: null, message: "Detecting game", error: null});
     run.done = this.execute(run);
     return publicStatus(this.status);
   }
@@ -30,7 +30,7 @@ export class AutoRunner extends Runner {
     this.current.paused = true;
     this.current.pausedAt = this.io.now();
     this.current.previousActive = false;
-    this.publish({state: "paused", message: "Tauolla"});
+    this.publish({state: "paused", message: "Paused"});
     return publicStatus(this.status);
   }
 
@@ -54,7 +54,7 @@ export class AutoRunner extends Runner {
 
   async execute(run) {
     const signal = run.controller.signal;
-    const live = () => {if (signal.aborted) throw new DOMException("Pysäytetty", "AbortError");};
+    const live = () => {if (signal.aborted) throw new DOMException("Stopped", "AbortError");};
     const waitForResume = async () => {
       while (run.paused) {await this.io.sleep(60, signal); run.lastActivity = this.io.now();}
       live();
@@ -119,7 +119,7 @@ export class AutoRunner extends Runner {
         // Only one known injected error may increment the visible counter.
         // A real detection error, or a second increase, still stops the run.
         if (run.mistakeAllowance && /^\d+$/.test(errors) && Number(errors)===run.mistakeAllowance.baseline+1) run.mistakeAllowance=null;
-        else throw new Error("Peli ilmoitti väärästä näppäimestä. Tunnistus pysäytettiin.");
+        else throw new Error("The game reported an incorrect key. Session stopped.");
       }
       run.errors=errors;
     };
@@ -181,16 +181,16 @@ export class AutoRunner extends Runner {
         let page = await this.io.snapshot(run.config.tabId, run.config); live();
         sample(page);
         if (!page.detected) {
-          if (!run.config.continuous) throw new Error("Näppistaiturin peliä ei löytynyt.");
+          if (!run.config.continuous) throw new Error("No NäppisTaituri game found.");
           // The same-course SPA may replace its body/iframe after the browser
           // already reports 'complete'. Keep this run and send no input while
           // the new lesson mounts. The IO guard still checks the course URL.
           run.awaitingFocus=true;run.startSpaceSince=null;run.actionCandidate=null;
-          show("waiting","Odottaa oppitunnin latautumista",{currentKey:null});
+          show("waiting","Waiting for the lesson to load",{currentKey:null});
           await this.io.sleep(200,signal);
           continue;
         }
-        if (page.state === "unavailable") throw new Error(page.reason || "Peliin ei saada yhteyttä.");
+        if (page.state === "unavailable") throw new Error(page.reason || "Could not connect to the game.");
         if (page.documentToken && page.documentToken !== run.documentToken) {
           run.documentToken = page.documentToken;
           run.awaitingFocus = true; run.sentToken = null; run.errors = null;
@@ -199,7 +199,7 @@ export class AutoRunner extends Runner {
           armStart();
         }
         if (this.io.now() - run.lastActivity > (run.config.idleTimeout ?? 120_000)) {
-          if (!run.config.continuous) throw new Error(page.reason || "Pelin näppäintä tai seuraavaa painiketta ei tunnistettu.");
+          if (!run.config.continuous) throw new Error(page.reason || "Could not identify the key or next button.");
           run.awaitingFocus = true;
           run.lastActivity = this.io.now();
         }
@@ -207,9 +207,9 @@ export class AutoRunner extends Runner {
           if (page.ready && !sameAction(page, run.pendingAction)) commitAction();
           else if (this.io.now() - run.pendingAction.at > (run.pendingAction.sourceState === "instruction" && run.pendingAction.key === " " ? 1500 : 8000)) {
             if (run.pendingAction.attempts >= 3) {
-              if (!run.config.continuous) throw new Error("Seuraava tehtävä ei avautunut painalluksen jälkeen.");
+              if (!run.config.continuous) throw new Error("The next exercise did not open.");
               commitAction();
-              show("waiting", "Odottaa seuraavaa tehtävää, yrittää uudelleen");
+              show("waiting", "Retrying the next exercise");
               await this.io.sleep(1000, signal);
               continue;
             }
@@ -218,7 +218,7 @@ export class AutoRunner extends Runner {
               run.pendingAction.at = this.io.now(); run.pendingAction.attempts++;
             }
           }
-          if (run.pendingAction) {show("waiting", "Odottaa tehtävän avautumista"); await this.io.sleep(120, signal); continue;}
+          if (run.pendingAction) {show("waiting", "Waiting for the exercise to open"); await this.io.sleep(120, signal); continue;}
         }
         if (page.state === "round-ready" && run.blankRecoveryAllowed && run.config.startSpace) {
           run.blankBoardSeen=true;
@@ -254,7 +254,7 @@ export class AutoRunner extends Runner {
           if (!gameplay(page)) run.startSpaceSince=null;
           else {
             if (run.startSpaceSince === null) run.startSpaceSince=this.io.now();
-            show("waiting", "Aloitetaan kierros välilyönnillä", {currentKey:null});
+            show("waiting", "Starting the round with Space", {currentKey:null});
             if (this.io.now()-run.startSpaceSince < 1200) {await this.io.sleep(page.state === "round-ready" ? 300 : 80,signal);continue;}
             await waitForResume();
             await this.io.prepare(run.config.tabId,0); live();
@@ -287,7 +287,7 @@ export class AutoRunner extends Runner {
           if (run.awaitingFocus) {
             await this.io.prepare(run.config.tabId, 0); live(); run.awaitingFocus = false;
           } else if (!page.focused) {
-            if (!run.config.continuous) throw new Error("Kohdistus vaihtui. Kirjoitus pysäytettiin.");
+            if (!run.config.continuous) throw new Error("Focus changed. Session stopped.");
             await this.io.prepare(run.config.tabId, 0); live();
             continue;
           }
@@ -295,10 +295,10 @@ export class AutoRunner extends Runner {
             const key = page.cue.key;
             const physical=page.cue.kind==="keyboard-star" && ["Tab","CapsLock","ShiftLeft","ShiftRight","BracketRight"].includes(page.cue.code);
             if (!physical && (typeof key !== "string" || Array.from(key).length !== 1 || !/^[a-zåäö0-9 .,;:!?+\-*/=()'"<>\n]$/iu.test(key))) {
-              throw new Error("Tunnistettu näppäin ei kuulu tuettuihin näppäimiin.");
+              throw new Error("Unsupported key.");
             }
-            show("running", run.activeMs >= run.targetMs ? run.config.continuous ? "Aikatavoite täynnä, jatketaan" : "Aikatavoite täynnä, viimeistellään tehtävä" : "Kirjoittaa",
-              {currentKey: key === " " ? "Välilyönti" : key === "\n" ? "Enter" : key.toUpperCase()});
+            show("running", run.activeMs >= run.targetMs ? run.config.continuous ? "Practice target reached. Continuing" : "Finishing the exercise" : "Typing",
+              {currentKey: key === " " ? "Space" : key === "\n" ? "Enter" : key.toUpperCase()});
             await this.io.sleep(characterDelay(run.config.speed), signal);
             await waitForResume();
             await this.io.guard(run.config.tabId, 0); live();
@@ -311,7 +311,7 @@ export class AutoRunner extends Runner {
             sample(fresh);
             if (!fresh.cue || fresh.cue.token !== page.cue.token || fresh.cue.key!==key || fresh.cue.code!==page.cue.code || fresh.documentToken !== page.documentToken) continue;
             if (!fresh.focused) {
-              if (!run.config.continuous) throw new Error("Kohdistus vaihtui. Kirjoitus pysäytettiin.");
+              if (!run.config.continuous) throw new Error("Focus changed. Session stopped.");
               run.awaitingFocus = true;
               continue;
             }
@@ -340,7 +340,7 @@ export class AutoRunner extends Runner {
             run.hasPlayed = true;
             run.lastActivity = this.io.now();
             this.publish({sent: this.status.sent + 1});
-          } else show("waiting", "Odottaa uutta näppäintä");
+          } else show("waiting", "Waiting for a new key");
         } else {
           const ended = page.complete || page.exerciseComplete || page.menu?.length || ["next", "replay", "lessons", "close"].includes(page.button?.kind);
           if (ended && run.hasPlayed && !run.completedRound) {
@@ -360,7 +360,7 @@ export class AutoRunner extends Runner {
             const unfinished = page.menu.filter((item) => !item.completed).sort((a, b) => (a.number || Infinity) - (b.number || Infinity));
             if (page.menuScope === "lessons" && !unfinished.length) {
               if (run.config.continuous) {
-                show("waiting", "Kaikki oppitunnit suoritettu, odotetaan uusia", {currentKey: null});
+                show("waiting", "All lessons completed. Waiting for new lessons", {currentKey: null});
                 run.lastActivity = this.io.now();
                 await this.io.sleep(1000, signal);
                 continue;
@@ -381,12 +381,12 @@ export class AutoRunner extends Runner {
             const candidateToken=page.state === "instruction" && action.key === " " ? `${page.documentToken}:instruction-space` : action.token;
             if (run.actionCandidate?.token !== candidateToken) run.actionCandidate = {token: candidateToken, since: this.io.now()};
             if (this.io.now() - run.actionCandidate.since < delay) {
-              show("waiting", "Odottaa näkymän latautumista");
+              show("waiting", "Waiting for the screen to load");
               await this.io.sleep(80, signal);
               continue;
             }
-            show("waiting", action.kind === "close" ? "Palataan oppitunteihin" : action.key === " " ? "Jatketaan harjoitusta" :
-              action.kind === "level" ? `Aloitetaan pelitaso ${action.number}` : action.kind === "start" ? "Aloitetaan harjoitus" : action.kind === "replay" ? "Aloitetaan harjoitus uudelleen" : "Siirrytään seuraavaan");
+            show("waiting", action.kind === "close" ? "Returning to lessons" : action.key === " " ? "Continuing exercise" :
+              action.kind === "level" ? `Starting level ${action.number}` : action.kind === "start" ? "Starting exercise" : action.kind === "replay" ? "Restarting exercise" : "Opening next exercise");
             await waitForResume();
             const requested={...action,sourceState:page.state,documentToken:page.documentToken};
             const clicked = await this.io.click(run.config.tabId, requested, run.config, signal); live();
@@ -396,17 +396,17 @@ export class AutoRunner extends Runner {
             }
             run.awaitingFocus = true;
           } else if (page.state === "round-ready") {
-            show("waiting", this.io.now()-run.lastActivity > 6000 ? "Kierros ei edennyt käynnistyksen jälkeen" : "Odottaa seuraavaa näppäintä", {currentKey:null});
+            show("waiting", this.io.now()-run.lastActivity > 6000 ? "Waiting for the round to start" : "Waiting for the next key", {currentKey:null});
             await this.io.sleep(300,signal);
             continue;
-          } else {run.actionCandidate = null; show("waiting", page.state === "loading" ? "Peli latautuu" : page.state === "ambiguous" ? "Odottaa selvää näppäintä" : "Odottaa peliä");}
+          } else {run.actionCandidate = null; show("waiting", page.state === "loading" ? "Loading game" : page.state === "ambiguous" ? "Waiting for a clear key" : "Waiting for the game");}
         }
         await this.io.sleep(80, signal);
       }
-      this.publish({state: "done", activeMs: Math.floor(run.activeMs), message: run.completionReason === "course" ? "Kaikki oppitunnit suoritettu" : "Harjoittelutavoite täynnä", currentKey: null});
+      this.publish({state: "done", activeMs: Math.floor(run.activeMs), message: run.completionReason === "course" ? "All lessons completed" : "Practice target reached", currentKey: null});
     } catch (error) {
-      this.publish(signal.aborted || error.name === "AbortError" ? {state: "stopped", activeMs: Math.floor(run.activeMs), message: "Pysäytetty", currentKey: null} :
-        {state: "error", activeMs: Math.floor(run.activeMs), message: error.message || "Automaattinen kirjoitus keskeytyi.", error: true, currentKey: null});
+      this.publish(signal.aborted || error.name === "AbortError" ? {state: "stopped", activeMs: Math.floor(run.activeMs), message: "Stopped", currentKey: null} :
+        {state: "error", activeMs: Math.floor(run.activeMs), message: error.message || "Automatic session interrupted.", error: true, currentKey: null});
     } finally {
       if (attached) await this.io.detach(run.config.tabId).catch(() => {});
       if (this.current === run) this.current = null;

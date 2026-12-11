@@ -20,7 +20,7 @@ test("main lesson menu never chooses checked 1 when unchecked 2 exists",async()=
   f.runner.start({tabId:7,speed:360,targetMs:1000});
   await f.runner.current.done;
   assert.deepEqual(f.clicks.map((x)=>x.number),[2]);
-  assert.equal(f.runner.status.message,"Kaikki oppitunnit suoritettu");
+  assert.equal(f.runner.status.message,"All lessons completed");
 });
 
 test("an unfinished lesson still wins over an unvisited completed lesson",async()=>{
